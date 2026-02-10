@@ -44,6 +44,12 @@ Open -> Counselor Review -> Pending Academic Approval -> Approved -> Closed
 - GET/POST /api/admin/escalation-rules
 - GET /api/analytics, /api/cases/stats, /api/management/stats, /api/admin/stats
 
+## Seed Data
+- School: Greenfield International Academy
+- Students: STU-001 through STU-012 (grades 9-12, sections A-C)
+- 3 escalation rules (critical/24h, high/48h, medium/72h)
+- New users auto-get teacher role and are assigned to first school
+
 ## User Preferences
 - Dark mode toggle with localStorage persistence
 - Role-based sidebar navigation
