@@ -786,10 +786,12 @@ export async function registerRoutes(
 
       const { email, role, staffId, department } = req.body;
 
+      const bcrypt = await import("bcrypt");
+      const defaultPasswordHash = await bcrypt.hash("Staff123", 10);
       const user = await storage.upsertUser({
         id: `staff_${staffId}_${Date.now()}`,
         username: `staff_${staffId}`,
-        passwordHash: "",
+        passwordHash: defaultPasswordHash,
         email,
         firstName: null,
         lastName: null,

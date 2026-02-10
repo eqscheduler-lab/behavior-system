@@ -136,12 +136,6 @@ export default function Landing() {
             </CardContent>
           </Card>
 
-          <div className="text-center text-xs text-muted-foreground space-y-1">
-            <p>Demo Credentials:</p>
-            <p>admin / admin123 | teacher / teacher123</p>
-            <p>counselor / counselor123 | principal / principal123</p>
-            <p>directorate / directorate123</p>
-          </div>
         </div>
       </div>
     </div>

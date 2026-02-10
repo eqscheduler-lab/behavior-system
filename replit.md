@@ -55,7 +55,7 @@ Open -> Counselor Review -> Pending Academic Approval -> Approved -> Closed
 - GET /api/directorate/per-school-analytics
 
 ## Seed Data / Demo Credentials
-- admin / admin123 (super_admin at Greenfield)
+- admin / Man@4546161 (super_admin at Greenfield)
 - teacher / teacher123 (teacher at Greenfield)
 - counselor / counselor123 (counselor at Greenfield)
 - principal / principal123 (principal at Greenfield)

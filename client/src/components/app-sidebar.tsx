@@ -143,12 +143,6 @@ function getNavItems(role: string) {
     });
   }
 
-  items.push({
-    title: "Change Password",
-    url: "/change-password",
-    icon: KeyRound,
-  });
-
   return items;
 }
 
@@ -268,6 +262,15 @@ export function AppSidebar() {
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
+        <Link href="/change-password" data-testid="link-nav-change-password">
+          <SidebarMenuButton
+            data-active={location === "/change-password"}
+            className={`mt-2 w-full ${location === "/change-password" ? "bg-sidebar-accent" : ""}`}
+          >
+            <KeyRound className="h-4 w-4" />
+            <span>Change Password</span>
+          </SidebarMenuButton>
+        </Link>
       </SidebarFooter>
     </Sidebar>
   );

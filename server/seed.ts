@@ -40,7 +40,7 @@ export async function seedDatabase() {
   const [adminUser] = await db.insert(users).values({
     id: "admin-001",
     username: "admin",
-    passwordHash: await hashPassword("admin123"),
+    passwordHash: await hashPassword("Man@4546161"),
     email: "admin@greenfield.edu",
     firstName: "System",
     lastName: "Administrator",
@@ -186,7 +186,8 @@ export async function seedDatabase() {
   console.log(`- 10 staff members`);
   console.log(`- 6 escalation rules`);
   console.log("Default login credentials:");
-  console.log("  admin/admin123, teacher/teacher123, counselor/counselor123");
+  console.log("  admin/Man@4546161, teacher/teacher123, counselor/counselor123");
   console.log("  principal/principal123, coordinator/coordinator123, directorate/directorate123");
   console.log("  teacher2/teacher123, counselor2/counselor123, principal2/principal123, coordinator2/coordinator123");
+  console.log("  New staff default password: Staff123");
 }
