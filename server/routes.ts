@@ -331,7 +331,7 @@ export async function registerRoutes(
       if (profile) {
         const allStaff = await storage.getStaffBySchool(c.schoolId);
         const reviewers = allStaff.filter((s: any) =>
-          ["principal", "vp_academic", "vp_operations", "super_admin"].includes(s.role)
+          ["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(s.role)
         );
         for (const r of reviewers) {
           await storage.createNotification({

@@ -27,8 +27,9 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 - audit_logs, escalation_rules, notifications
 
 ## RBAC Roles
-- super_admin, principal, vp_academic, vp_operations, teacher, counselor, directorate
+- super_admin, principal, vp_academic, vp_operations, school_coordinator, teacher, counselor, directorate
 - Directorate has null schoolId and cross-campus access to all data
+- School Coordinator acts as school-level admin: manages staff, students, settings, approvals, and analytics for their assigned school
 
 ## Multi-Campus Architecture
 - 3 Schools: Greenfield International Academy, Riverside Campus, Hilltop Preparatory School
@@ -39,7 +40,7 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 Open -> Counselor Review -> Pending Academic Approval -> Approved -> Closed
 
 ## API Endpoints
-- POST /api/auth/login, POST /api/auth/logout, GET /api/auth/user
+- POST /api/auth/login, POST /api/auth/logout, GET /api/auth/user, POST /api/auth/change-password
 - GET/POST /api/cases, GET /api/cases/:id, POST /api/cases/:id/actions
 - POST /api/cases/:id/submit-for-approval, /api/cases/:id/approve, /api/cases/:id/close
 - GET /api/cases/:id/report (HTML/PDF report)
@@ -58,10 +59,12 @@ Open -> Counselor Review -> Pending Academic Approval -> Approved -> Closed
 - teacher / teacher123 (teacher at Greenfield)
 - counselor / counselor123 (counselor at Greenfield)
 - principal / principal123 (principal at Greenfield)
+- coordinator / coordinator123 (school_coordinator at Greenfield)
 - directorate / directorate123 (directorate - cross-campus)
 - teacher2 / teacher123 (teacher at Riverside)
 - counselor2 / counselor123 (counselor at Riverside)
 - principal2 / principal123 (principal at Riverside)
+- coordinator2 / coordinator123 (school_coordinator at Riverside)
 
 ## User Preferences
 - Dark mode toggle with localStorage persistence

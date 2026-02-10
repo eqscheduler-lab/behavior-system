@@ -109,15 +109,35 @@ export async function seedDatabase() {
     lastName: "Wilson",
   }).returning();
 
+  const [coordinator1User] = await db.insert(users).values({
+    id: "coordinator-001",
+    username: "coordinator",
+    passwordHash: await hashPassword("coordinator123"),
+    email: "coordinator@greenfield.edu",
+    firstName: "Patricia",
+    lastName: "Hughes",
+  }).returning();
+
+  const [coordinator2User] = await db.insert(users).values({
+    id: "coordinator-002",
+    username: "coordinator2",
+    passwordHash: await hashPassword("coordinator123"),
+    email: "coordinator2@riverside.edu",
+    firstName: "Daniel",
+    lastName: "Garcia",
+  }).returning();
+
   await db.insert(staffProfiles).values([
     { userId: adminUser.id, schoolId: school1.id, staffId: "STF-ADM-001", role: "super_admin", department: "Administration", isActive: true },
     { userId: teacherUser.id, schoolId: school1.id, staffId: "STF-TCH-001", role: "teacher", department: "Science", isActive: true },
     { userId: counselorUser.id, schoolId: school1.id, staffId: "STF-CNS-001", role: "counselor", department: "Counseling", isActive: true },
     { userId: principalUser.id, schoolId: school1.id, staffId: "STF-PRI-001", role: "principal", department: "Administration", isActive: true },
+    { userId: coordinator1User.id, schoolId: school1.id, staffId: "STF-CRD-001", role: "school_coordinator", department: "Administration", isActive: true },
     { userId: directorateUser.id, schoolId: null, staffId: "STF-DIR-001", role: "directorate", department: "Directorate", isActive: true },
     { userId: teacher2User.id, schoolId: school2.id, staffId: "STF-TCH-002", role: "teacher", department: "Mathematics", isActive: true },
     { userId: counselor2User.id, schoolId: school2.id, staffId: "STF-CNS-002", role: "counselor", department: "Counseling", isActive: true },
     { userId: principal2User.id, schoolId: school2.id, staffId: "STF-PRI-002", role: "principal", department: "Administration", isActive: true },
+    { userId: coordinator2User.id, schoolId: school2.id, staffId: "STF-CRD-002", role: "school_coordinator", department: "Administration", isActive: true },
   ]);
 
   const greenfieldStudents = [
@@ -163,10 +183,10 @@ export async function seedDatabase() {
   console.log("Database seeded successfully!");
   console.log(`- 3 schools: ${school1.name}, ${school2.name}, ${school3.name}`);
   console.log(`- 12 students across all campuses`);
-  console.log(`- 8 staff members`);
+  console.log(`- 10 staff members`);
   console.log(`- 6 escalation rules`);
   console.log("Default login credentials:");
   console.log("  admin/admin123, teacher/teacher123, counselor/counselor123");
-  console.log("  principal/principal123, directorate/directorate123");
-  console.log("  teacher2/teacher123, counselor2/counselor123, principal2/principal123");
+  console.log("  principal/principal123, coordinator/coordinator123, directorate/directorate123");
+  console.log("  teacher2/teacher123, counselor2/counselor123, principal2/principal123, coordinator2/coordinator123");
 }

@@ -32,6 +32,7 @@ export default function Dashboard() {
 
   switch (role) {
     case "super_admin":
+    case "school_coordinator":
       return <AdminDashboard />;
     case "directorate":
       return <AdminDashboard />;

@@ -21,6 +21,7 @@ export const roleEnum = pgEnum("user_role", [
   "principal",
   "vp_academic",
   "vp_operations",
+  "school_coordinator",
   "teacher",
   "counselor",
   "directorate",

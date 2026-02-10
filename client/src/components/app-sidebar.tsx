@@ -29,6 +29,7 @@ import {
   School as SchoolIcon,
   Search,
   Building2,
+  KeyRound,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,7 @@ const roleLabels: Record<string, string> = {
   principal: "Principal",
   vp_academic: "VP Academic",
   vp_operations: "VP Operations",
+  school_coordinator: "School Coordinator",
   teacher: "Teacher",
   counselor: "Counselor",
   directorate: "Directorate",
@@ -90,7 +92,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "directorate"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator", "directorate"].includes(role)) {
     items.push({
       title: "Approvals",
       url: "/approvals",
@@ -98,7 +100,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "directorate"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator", "directorate"].includes(role)) {
     items.push({
       title: "Analytics",
       url: "/analytics",
@@ -112,7 +114,7 @@ function getNavItems(role: string) {
     icon: Bell,
   });
 
-  if (["super_admin", "principal", "directorate"].includes(role)) {
+  if (["super_admin", "principal", "school_coordinator", "directorate"].includes(role)) {
     items.push({
       title: "Staff",
       url: "/admin/staff",
@@ -131,12 +133,21 @@ function getNavItems(role: string) {
       url: "/admin/schools",
       icon: SchoolIcon,
     });
+  }
+
+  if (["super_admin", "school_coordinator", "directorate"].includes(role)) {
     items.push({
       title: "Settings",
       url: "/admin/settings",
       icon: Settings,
     });
   }
+
+  items.push({
+    title: "Change Password",
+    url: "/change-password",
+    icon: KeyRound,
+  });
 
   return items;
 }
