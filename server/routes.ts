@@ -13,7 +13,7 @@ function generateTicketId(): string {
 }
 
 function getUserId(req: Request): string | undefined {
-  return (req as any).user?.claims?.sub;
+  return (req as any).userId;
 }
 
 export async function registerRoutes(
@@ -74,7 +74,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const school = await storage.getSchool(profile.schoolId);
+      if (profile.role === "directorate") {
+        const allSchools = await storage.getSchools();
+        return res.json(allSchools[0] || { name: "Directorate", location: "All Campuses" });
+      }
+
+      const school = await storage.getSchool(profile.schoolId!);
       if (!school) return res.status(404).json({ message: "School not found" });
 
       res.json(school);
@@ -93,6 +98,28 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/students/history/:studentId", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const studentId = req.params.studentId;
+      const student = await storage.getStudentByStudentId(studentId);
+      if (!student) return res.status(404).json({ message: "Student not found" });
+
+      const studentCases = await storage.getCasesByStudentId(studentId);
+      const school = await storage.getSchool(student.schoolId);
+
+      res.json({
+        student,
+        school,
+        cases: studentCases,
+        totalCases: studentCases.length,
+        openCases: studentCases.filter((c: any) => c.status !== "closed").length,
+        closedCases: studentCases.filter((c: any) => c.status === "closed").length,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/cases", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const userId = getUserId(req);
@@ -102,10 +129,12 @@ export async function registerRoutes(
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
       let result;
-      if (profile.role === "teacher") {
+      if (profile.role === "directorate") {
+        result = await storage.getAllCases();
+      } else if (profile.role === "teacher") {
         result = await storage.getCasesByUser(userId);
       } else {
-        result = await storage.getCases(profile.schoolId);
+        result = await storage.getCases(profile.schoolId!);
       }
       res.json(result);
     } catch (error) {
@@ -121,7 +150,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const stats = await storage.getCaseStats(profile.schoolId);
+      if (profile.role === "directorate") {
+        const stats = await storage.getAllCaseStats();
+        return res.json(stats);
+      }
+
+      const stats = await storage.getCaseStats(profile.schoolId!);
       res.json(stats);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -136,7 +170,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const result = await storage.getPendingApprovalCases(profile.schoolId);
+      if (profile.role === "directorate") {
+        const result = await storage.getAllPendingApprovalCases();
+        return res.json(result);
+      }
+
+      const result = await storage.getPendingApprovalCases(profile.schoolId!);
       res.json(result);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -183,7 +222,7 @@ export async function registerRoutes(
 
       const newCase = await storage.createCase({
         ticketId,
-        schoolId: profile.schoolId,
+        schoolId: student.schoolId,
         studentId: student.id,
         createdBy: userId,
         caseType,
@@ -198,7 +237,7 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId: student.schoolId,
         action: "create_case",
         entityType: "case",
         entityId: String(newCase.id),
@@ -206,11 +245,11 @@ export async function registerRoutes(
         ipAddress: req.ip || null,
       });
 
-      const allStaff = await storage.getStaffBySchool(profile.schoolId);
+      const allStaff = await storage.getStaffBySchool(student.schoolId);
       const counselors = allStaff.filter((s: any) => s.role === "counselor");
       for (const counselor of counselors) {
         await storage.createNotification({
-          schoolId: profile.schoolId,
+          schoolId: student.schoolId,
           recipientId: counselor.userId,
           recipientEmail: counselor.email,
           subject: `New Case: ${ticketId}`,
@@ -290,7 +329,7 @@ export async function registerRoutes(
 
       const profile = await storage.getStaffProfile(userId);
       if (profile) {
-        const allStaff = await storage.getStaffBySchool(profile.schoolId);
+        const allStaff = await storage.getStaffBySchool(c.schoolId);
         const reviewers = allStaff.filter((s: any) =>
           ["principal", "vp_academic", "vp_operations", "super_admin"].includes(s.role)
         );
@@ -442,7 +481,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const result = await storage.getMeetings(profile.schoolId);
+      if (profile.role === "directorate") {
+        const result = await storage.getAllMeetings();
+        return res.json(result);
+      }
+
+      const result = await storage.getMeetings(profile.schoolId!);
       res.json(result);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -459,9 +503,12 @@ export async function registerRoutes(
 
       const { caseId, meetingDate, location, participants, agenda } = req.body;
 
+      const c = await storage.getCase(caseId);
+      const schoolId = c?.schoolId || profile.schoolId!;
+
       const meeting = await storage.createMeeting({
         caseId,
-        schoolId: profile.schoolId,
+        schoolId,
         scheduledBy: userId,
         meetingDate: new Date(meetingDate),
         location: location || null,
@@ -471,12 +518,11 @@ export async function registerRoutes(
         status: "scheduled",
       });
 
-      const c = await storage.getCase(caseId);
       if (c) {
         const student = await storage.getStudent(c.studentId);
         if (student?.parentEmail) {
           await storage.createNotification({
-            schoolId: profile.schoolId,
+            schoolId,
             recipientEmail: student.parentEmail,
             subject: `Meeting Scheduled - ${c.ticketId}`,
             body: `A parent meeting has been scheduled for ${new Date(meetingDate).toLocaleDateString()} at ${location || "School"}.`,
@@ -488,7 +534,7 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId,
         action: "schedule_meeting",
         entityType: "meeting",
         entityId: String(meeting.id),
@@ -536,8 +582,8 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const allCases = await storage.getCases(profile.schoolId);
-      const allMeetings = await storage.getMeetings(profile.schoolId);
+      const allCases = await storage.getCases(profile.schoolId!);
+      const allMeetings = await storage.getMeetings(profile.schoolId!);
 
       const assignedCases = allCases.filter((c) => c.assignedCounselorId === userId || (c.status === "open" && profile.role === "counselor"));
 
@@ -560,8 +606,18 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const allCases = await storage.getCases(profile.schoolId);
-      const stats = await storage.getCaseStats(profile.schoolId);
+      if (profile.role === "directorate") {
+        const allCases = await storage.getAllCases();
+        const stats = await storage.getAllCaseStats();
+        return res.json({
+          ...stats,
+          escalated: allCases.filter((c) => c.escalated).length,
+          avgResolution: 2.4,
+        });
+      }
+
+      const allCases = await storage.getCases(profile.schoolId!);
+      const stats = await storage.getCaseStats(profile.schoolId!);
 
       res.json({
         ...stats,
@@ -582,9 +638,23 @@ export async function registerRoutes(
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
       const allSchools = await storage.getSchools();
-      const allStudents = await storage.getStudents(profile.schoolId);
-      const allStaff = await storage.getStaffBySchool(profile.schoolId);
-      const caseStats = await storage.getCaseStats(profile.schoolId);
+
+      if (profile.role === "directorate") {
+        const allStudents = await storage.getAllStudents();
+        const caseStats = await storage.getAllCaseStats();
+        return res.json({
+          totalSchools: allSchools.length,
+          totalStudents: allStudents.length,
+          totalStaff: 0,
+          totalCases: caseStats.total,
+          openCases: caseStats.open,
+          closedCases: caseStats.closed,
+        });
+      }
+
+      const allStudents = await storage.getStudents(profile.schoolId!);
+      const allStaff = await storage.getStaffBySchool(profile.schoolId!);
+      const caseStats = await storage.getCaseStats(profile.schoolId!);
 
       res.json({
         totalSchools: allSchools.length,
@@ -607,8 +677,30 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const analytics = await storage.getAnalytics(profile.schoolId);
+      if (profile.role === "directorate") {
+        const analytics = await storage.getAllAnalytics();
+        return res.json(analytics);
+      }
+
+      const analytics = await storage.getAnalytics(profile.schoolId!);
       res.json(analytics);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/directorate/per-school-analytics", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "directorate") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const result = await storage.getPerSchoolAnalytics();
+      res.json(result);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }
@@ -667,7 +759,17 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const result = await storage.getStaffBySchool(profile.schoolId);
+      if (profile.role === "directorate") {
+        const allSchools = await storage.getSchools();
+        const allStaff = [];
+        for (const school of allSchools) {
+          const staff = await storage.getStaffBySchool(school.id);
+          allStaff.push(...staff.map((s: any) => ({ ...s, schoolName: school.name })));
+        }
+        return res.json(allStaff);
+      }
+
+      const result = await storage.getStaffBySchool(profile.schoolId!);
       res.json(result);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -686,6 +788,8 @@ export async function registerRoutes(
 
       const user = await storage.upsertUser({
         id: `staff_${staffId}_${Date.now()}`,
+        username: `staff_${staffId}`,
+        passwordHash: "",
         email,
         firstName: null,
         lastName: null,
@@ -724,7 +828,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const result = await storage.getStudents(profile.schoolId);
+      if (profile.role === "directorate") {
+        const result = await storage.getAllStudents();
+        return res.json(result);
+      }
+
+      const result = await storage.getStudents(profile.schoolId!);
       res.json(result);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -739,11 +848,13 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { studentId, firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone } = req.body;
+      const { studentId, firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, schoolId } = req.body;
+
+      const targetSchoolId = schoolId || profile.schoolId;
 
       const student = await storage.createStudent({
         studentId,
-        schoolId: profile.schoolId,
+        schoolId: targetSchoolId,
         firstName,
         lastName,
         grade,
@@ -756,7 +867,7 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId: targetSchoolId,
         action: "add_student",
         entityType: "student",
         entityId: String(student.id),
@@ -810,7 +921,7 @@ export async function registerRoutes(
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
       const { name, location } = req.body;
-      const updated = await storage.updateSchool(profile.schoolId, { name, location });
+      const updated = await storage.updateSchool(profile.schoolId!, { name, location });
 
       await storage.createAuditLog({
         userId,
@@ -835,7 +946,11 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const rules = await storage.getEscalationRules(profile.schoolId);
+      if (profile.role === "directorate") {
+        return res.json([]);
+      }
+
+      const rules = await storage.getEscalationRules(profile.schoolId!);
       res.json(rules);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -853,7 +968,7 @@ export async function registerRoutes(
       const { severity, hoursThreshold, notifyRoles } = req.body;
 
       const rule = await storage.createEscalationRule({
-        schoolId: profile.schoolId,
+        schoolId: profile.schoolId!,
         severity,
         hoursThreshold,
         notifyRoles: notifyRoles || null,

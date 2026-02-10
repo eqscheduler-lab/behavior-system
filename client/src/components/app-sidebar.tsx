@@ -27,6 +27,8 @@ import {
   Bell,
   LogOut,
   School as SchoolIcon,
+  Search,
+  Building2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -40,6 +42,7 @@ const roleLabels: Record<string, string> = {
   vp_operations: "VP Operations",
   teacher: "Teacher",
   counselor: "Counselor",
+  directorate: "Directorate",
 };
 
 function getNavItems(role: string) {
@@ -50,6 +53,14 @@ function getNavItems(role: string) {
     url: "/dashboard",
     icon: LayoutDashboard,
   });
+
+  if (role === "directorate") {
+    items.push({
+      title: "All Campuses",
+      url: "/directorate",
+      icon: Building2,
+    });
+  }
 
   if (role === "teacher") {
     items.push({
@@ -65,6 +76,12 @@ function getNavItems(role: string) {
     icon: ClipboardList,
   });
 
+  items.push({
+    title: "Student History",
+    url: "/student-history",
+    icon: Search,
+  });
+
   if (role === "counselor") {
     items.push({
       title: "Meetings",
@@ -73,7 +90,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "directorate"].includes(role)) {
     items.push({
       title: "Approvals",
       url: "/approvals",
@@ -81,7 +98,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "directorate"].includes(role)) {
     items.push({
       title: "Analytics",
       url: "/analytics",
@@ -95,7 +112,7 @@ function getNavItems(role: string) {
     icon: Bell,
   });
 
-  if (["super_admin", "principal"].includes(role)) {
+  if (["super_admin", "principal", "directorate"].includes(role)) {
     items.push({
       title: "Staff",
       url: "/admin/staff",
@@ -108,7 +125,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (role === "super_admin") {
+  if (["super_admin", "directorate"].includes(role)) {
     items.push({
       title: "Schools",
       url: "/admin/schools",
@@ -126,7 +143,7 @@ function getNavItems(role: string) {
 
 export function AppSidebar() {
   const [location] = useLocation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   const { data: profile } = useQuery<StaffProfile>({
     queryKey: ["/api/staff/me"],
@@ -150,11 +167,17 @@ export function AppSidebar() {
     ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() || "U"
     : "U";
 
+  const displaySchoolName = role === "directorate" ? "Directorate" : (school?.name || "Behavior System");
+
   return (
     <Sidebar>
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
-          {school?.logoUrl ? (
+          {role === "directorate" ? (
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-chart-4">
+              <Building2 className="h-4 w-4 text-primary-foreground" />
+            </div>
+          ) : school?.logoUrl ? (
             <img
               src={school.logoUrl}
               alt={school.name}
@@ -167,10 +190,10 @@ export function AppSidebar() {
           )}
           <div className="flex flex-col min-w-0">
             <span className="text-sm font-semibold truncate" data-testid="text-school-name">
-              {school?.name || "Behavior System"}
+              {displaySchoolName}
             </span>
             <span className="text-xs text-muted-foreground truncate">
-              Student Management
+              {role === "directorate" ? "All Campuses Overview" : "Student Management"}
             </span>
           </div>
         </div>
@@ -228,12 +251,10 @@ export function AppSidebar() {
           <Button
             size="icon"
             variant="ghost"
-            asChild
+            onClick={() => logout()}
             data-testid="button-logout"
           >
-            <a href="/api/logout">
-              <LogOut className="h-4 w-4" />
-            </a>
+            <LogOut className="h-4 w-4" />
           </Button>
         </div>
       </SidebarFooter>

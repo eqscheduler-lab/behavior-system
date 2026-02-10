@@ -51,21 +51,26 @@ export interface IStorage {
   updateStaffProfile(id: number, data: Partial<InsertStaffProfile>): Promise<StaffProfile | undefined>;
 
   getStudents(schoolId: number): Promise<Student[]>;
+  getAllStudents(): Promise<Student[]>;
   getStudent(id: number): Promise<Student | undefined>;
   getStudentByStudentId(studentId: string): Promise<Student | undefined>;
   createStudent(data: InsertStudent): Promise<Student>;
 
   getCases(schoolId: number): Promise<Case[]>;
+  getAllCases(): Promise<Case[]>;
   getCasesByUser(userId: string): Promise<Case[]>;
+  getCasesByStudentId(studentId: string): Promise<any[]>;
   getCase(id: number): Promise<Case | undefined>;
   createCase(data: InsertCase & { ticketId: string }): Promise<Case>;
   updateCase(id: number, data: Partial<Case>): Promise<Case | undefined>;
   getPendingApprovalCases(schoolId: number): Promise<Case[]>;
+  getAllPendingApprovalCases(): Promise<Case[]>;
 
   getCaseActions(caseId: number): Promise<CaseAction[]>;
   createCaseAction(data: InsertCaseAction): Promise<CaseAction>;
 
   getMeetings(schoolId: number): Promise<Meeting[]>;
+  getAllMeetings(): Promise<Meeting[]>;
   getMeetingsByCase(caseId: number): Promise<Meeting[]>;
   getMeeting(id: number): Promise<Meeting | undefined>;
   createMeeting(data: InsertMeeting): Promise<Meeting>;
@@ -86,7 +91,10 @@ export interface IStorage {
   markAllNotificationsRead(userId: string): Promise<void>;
 
   getCaseStats(schoolId: number): Promise<{ total: number; open: number; closed: number; pending: number }>;
+  getAllCaseStats(): Promise<{ total: number; open: number; closed: number; pending: number }>;
   getAnalytics(schoolId: number): Promise<any>;
+  getAllAnalytics(): Promise<any>;
+  getPerSchoolAnalytics(): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -171,6 +179,10 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(students).where(eq(students.schoolId, schoolId)).orderBy(students.lastName);
   }
 
+  async getAllStudents(): Promise<Student[]> {
+    return db.select().from(students).orderBy(students.lastName);
+  }
+
   async getStudent(id: number): Promise<Student | undefined> {
     const [student] = await db.select().from(students).where(eq(students.id, id));
     return student;
@@ -190,8 +202,28 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(cases).where(eq(cases.schoolId, schoolId)).orderBy(desc(cases.createdAt));
   }
 
+  async getAllCases(): Promise<Case[]> {
+    return db.select().from(cases).orderBy(desc(cases.createdAt));
+  }
+
   async getCasesByUser(userId: string): Promise<Case[]> {
     return db.select().from(cases).where(eq(cases.createdBy, userId)).orderBy(desc(cases.createdAt));
+  }
+
+  async getCasesByStudentId(studentId: string): Promise<any[]> {
+    const student = await this.getStudentByStudentId(studentId);
+    if (!student) return [];
+
+    const studentCases = await db
+      .select()
+      .from(cases)
+      .where(eq(cases.studentId, student.id))
+      .orderBy(desc(cases.createdAt));
+
+    return studentCases.map((c) => ({
+      ...c,
+      student,
+    }));
   }
 
   async getCase(id: number): Promise<Case | undefined> {
@@ -217,6 +249,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(cases.createdAt));
   }
 
+  async getAllPendingApprovalCases(): Promise<Case[]> {
+    return db
+      .select()
+      .from(cases)
+      .where(eq(cases.status, "pending_academic_approval"))
+      .orderBy(desc(cases.createdAt));
+  }
+
   async getCaseActions(caseId: number): Promise<CaseAction[]> {
     return db.select().from(caseActions).where(eq(caseActions.caseId, caseId)).orderBy(desc(caseActions.createdAt));
   }
@@ -228,6 +268,10 @@ export class DatabaseStorage implements IStorage {
 
   async getMeetings(schoolId: number): Promise<Meeting[]> {
     return db.select().from(meetings).where(eq(meetings.schoolId, schoolId)).orderBy(desc(meetings.meetingDate));
+  }
+
+  async getAllMeetings(): Promise<Meeting[]> {
+    return db.select().from(meetings).orderBy(desc(meetings.meetingDate));
   }
 
   async getMeetingsByCase(caseId: number): Promise<Meeting[]> {
@@ -315,11 +359,17 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getAnalytics(schoolId: number): Promise<any> {
-    const allCases = await db.select().from(cases).where(eq(cases.schoolId, schoolId));
-    const allMeetings = await db.select().from(meetings).where(eq(meetings.schoolId, schoolId));
-    const allStudents = await db.select().from(students).where(eq(students.schoolId, schoolId));
+  async getAllCaseStats(): Promise<{ total: number; open: number; closed: number; pending: number }> {
+    const allCases = await db.select().from(cases);
+    return {
+      total: allCases.length,
+      open: allCases.filter((c) => c.status === "open" || c.status === "counselor_review").length,
+      closed: allCases.filter((c) => c.status === "closed").length,
+      pending: allCases.filter((c) => c.status === "pending_academic_approval" || c.status === "approved").length,
+    };
+  }
 
+  private computeAnalytics(allCases: Case[], allMeetings: Meeting[], allStudents: Student[]) {
     const openCases = allCases.filter((c) => c.status !== "closed");
     const closedCases = allCases.filter((c) => c.status === "closed");
 
@@ -379,6 +429,39 @@ export class DatabaseStorage implements IStorage {
         pending: allMeetings.filter((m) => m.status === "scheduled").length,
       },
     };
+  }
+
+  async getAnalytics(schoolId: number): Promise<any> {
+    const allCases = await db.select().from(cases).where(eq(cases.schoolId, schoolId));
+    const allMeetings = await db.select().from(meetings).where(eq(meetings.schoolId, schoolId));
+    const allStudents = await db.select().from(students).where(eq(students.schoolId, schoolId));
+    return this.computeAnalytics(allCases, allMeetings, allStudents);
+  }
+
+  async getAllAnalytics(): Promise<any> {
+    const allCases = await db.select().from(cases);
+    const allMeetings = await db.select().from(meetings);
+    const allStudents = await db.select().from(students);
+    return this.computeAnalytics(allCases, allMeetings, allStudents);
+  }
+
+  async getPerSchoolAnalytics(): Promise<any[]> {
+    const allSchools = await db.select().from(schools).orderBy(schools.name);
+    const result = [];
+    for (const school of allSchools) {
+      const schoolCases = await db.select().from(cases).where(eq(cases.schoolId, school.id));
+      const schoolMeetings = await db.select().from(meetings).where(eq(meetings.schoolId, school.id));
+      const schoolStudents = await db.select().from(students).where(eq(students.schoolId, school.id));
+      const stats = this.computeAnalytics(schoolCases, schoolMeetings, schoolStudents);
+      const staffCount = await db.select({ count: count() }).from(staffProfiles).where(eq(staffProfiles.schoolId, school.id));
+      result.push({
+        school,
+        analytics: stats,
+        studentCount: schoolStudents.length,
+        staffCount: staffCount[0]?.count || 0,
+      });
+    }
+    return result;
   }
 }
 

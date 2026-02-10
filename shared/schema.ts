@@ -23,6 +23,7 @@ export const roleEnum = pgEnum("user_role", [
   "vp_operations",
   "teacher",
   "counselor",
+  "directorate",
 ]);
 
 export const caseStatusEnum = pgEnum("case_status", [
@@ -68,7 +69,7 @@ export type School = typeof schools.$inferSelect;
 export const staffProfiles = pgTable("staff_profiles", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id").notNull().references(() => users.id),
-  schoolId: integer("school_id").notNull().references(() => schools.id),
+  schoolId: integer("school_id").references(() => schools.id),
   staffId: varchar("staff_id", { length: 50 }).notNull(),
   role: roleEnum("role").notNull().default("teacher"),
   department: varchar("department", { length: 100 }),

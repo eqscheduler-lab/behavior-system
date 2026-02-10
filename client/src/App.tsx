@@ -23,6 +23,8 @@ import AdminStaffPage from "@/pages/admin-staff";
 import AdminStudentsPage from "@/pages/admin-students";
 import AdminSchoolsPage from "@/pages/admin-schools";
 import AdminSettingsPage from "@/pages/admin-settings";
+import DirectoratePage from "@/pages/directorate";
+import StudentHistoryPage from "@/pages/student-history";
 
 function AuthenticatedLayout() {
   const style = {
@@ -50,6 +52,8 @@ function AuthenticatedLayout() {
               <Route path="/approvals" component={ApprovalsPage} />
               <Route path="/analytics" component={AnalyticsPage} />
               <Route path="/notifications" component={NotificationsPage} />
+              <Route path="/directorate" component={DirectoratePage} />
+              <Route path="/student-history" component={StudentHistoryPage} />
               <Route path="/admin/staff" component={AdminStaffPage} />
               <Route path="/admin/students" component={AdminStudentsPage} />
               <Route path="/admin/schools" component={AdminSchoolsPage} />
