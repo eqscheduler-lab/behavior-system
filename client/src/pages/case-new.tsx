@@ -166,7 +166,7 @@ export default function CaseNew() {
           )}
 
           {foundStudent && (
-            <div className="rounded-md border bg-card/50 p-4 space-y-2" data-testid="student-info-card">
+            <div className="rounded-md border bg-card/50 p-4 space-y-3" data-testid="student-info-card">
               <div className="flex items-center gap-2 mb-2">
                 <CheckCircle className="h-4 w-4 text-chart-2" />
                 <span className="text-sm font-medium text-foreground">Student Found</span>
@@ -180,7 +180,7 @@ export default function CaseNew() {
                 </div>
                 <div>
                   <span className="text-muted-foreground">Student ID: </span>
-                  <span className="font-medium text-foreground">{foundStudent.studentId}</span>
+                  <span className="font-medium text-foreground" data-testid="text-student-id">{foundStudent.studentId}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Grade: </span>
@@ -189,18 +189,37 @@ export default function CaseNew() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Class: </span>
-                  <span className="font-medium text-foreground">{foundStudent.classSection}</span>
+                  <span className="text-muted-foreground">Class / Section: </span>
+                  <span className="font-medium text-foreground" data-testid="text-student-class">{foundStudent.classSection}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Academic Year: </span>
-                  <span className="font-medium text-foreground">{foundStudent.academicYear}</span>
+                  <span className="font-medium text-foreground" data-testid="text-student-year">{foundStudent.academicYear}</span>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Status: </span>
-                  <span className="font-medium text-foreground">{foundStudent.status}</span>
+                  <span className="font-medium text-foreground" data-testid="text-student-status">{foundStudent.status}</span>
                 </div>
               </div>
+              {(foundStudent.parentEmail || foundStudent.parentPhone) && (
+                <div className="border-t pt-2 mt-2">
+                  <p className="text-xs font-medium text-muted-foreground mb-1">Parent / Guardian Contact</p>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                    {foundStudent.parentEmail && (
+                      <div>
+                        <span className="text-muted-foreground">Email: </span>
+                        <span className="font-medium text-foreground" data-testid="text-parent-email">{foundStudent.parentEmail}</span>
+                      </div>
+                    )}
+                    {foundStudent.parentPhone && (
+                      <div>
+                        <span className="text-muted-foreground">Phone: </span>
+                        <span className="font-medium text-foreground" data-testid="text-parent-phone">{foundStudent.parentPhone}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </CardContent>
