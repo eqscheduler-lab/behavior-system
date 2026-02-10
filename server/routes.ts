@@ -789,17 +789,17 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { email, role, staffId, department } = req.body;
+      const { username, email, firstName, lastName, role, staffId, department } = req.body;
 
-      const bcrypt = await import("bcrypt");
+      const bcrypt = await import("bcryptjs");
       const defaultPasswordHash = await bcrypt.hash("Staff123", 10);
       const user = await storage.upsertUser({
         id: `staff_${staffId}_${Date.now()}`,
-        username: `staff_${staffId}`,
+        username: username || `staff_${staffId}`,
         passwordHash: defaultPasswordHash,
         email,
-        firstName: null,
-        lastName: null,
+        firstName: firstName || null,
+        lastName: lastName || null,
       });
 
       const newProfile = await storage.createStaffProfile({
