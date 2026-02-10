@@ -4,6 +4,9 @@ import { storage } from "./storage";
 import { setupAuth, isAuthenticated, registerAuthRoutes } from "./replit_integrations/auth";
 import { log } from "./index";
 import { seedDatabase } from "./seed";
+import { db } from "./db";
+import { staffProfiles } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 function generateTicketId(): string {
   const prefix = "BT";
@@ -838,6 +841,61 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/admin/staff/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const { email, firstName, lastName, role, department, staffId } = req.body;
+      const staffProfile = await storage.updateStaffProfile(id, { role, department, staffId });
+      if (!staffProfile) return res.status(404).json({ message: "Staff not found" });
+      await storage.updateUser(staffProfile.userId, { email, firstName, lastName });
+      await storage.createAuditLog({ userId, schoolId: staffProfile.schoolId, action: "update_staff", entityType: "staff_profile", entityId: String(id), details: req.body });
+      res.json(staffProfile);
+    } catch (error) {
+      log(`Error updating staff: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/staff/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const allStaff = (await db.select().from(staffProfiles).where(eq(staffProfiles.id, id)));
+      if (!allStaff.length) return res.status(404).json({ message: "Staff not found" });
+      const staff = allStaff[0];
+      await storage.deleteStaffProfile(id);
+      await storage.deleteUser(staff.userId);
+      await storage.createAuditLog({ userId, schoolId: staff.schoolId, action: "delete_staff", entityType: "staff_profile", entityId: String(id), details: { staffId: staff.staffId } });
+      res.json({ message: "Staff deleted" });
+    } catch (error) {
+      log(`Error deleting staff: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/staff/:id/reset-password", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const allStaff = (await db.select().from(staffProfiles).where(eq(staffProfiles.id, id)));
+      if (!allStaff.length) return res.status(404).json({ message: "Staff not found" });
+      const staff = allStaff[0];
+      const bcrypt = await import("bcryptjs");
+      const hash = await bcrypt.hash("Staff123", 10);
+      const { authStorage } = await import("./replit_integrations/auth/storage");
+      await authStorage.updatePassword(staff.userId, hash);
+      await storage.createAuditLog({ userId, schoolId: staff.schoolId, action: "reset_password", entityType: "user", entityId: staff.userId, details: { staffId: staff.staffId } });
+      res.json({ message: "Password reset to default (Staff123)" });
+    } catch (error) {
+      log(`Error resetting password: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/admin/students", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const userId = getUserId(req);
@@ -899,6 +957,36 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/admin/students/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const { firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, status } = req.body;
+      const updated = await storage.updateStudent(id, { firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, status });
+      if (!updated) return res.status(404).json({ message: "Student not found" });
+      await storage.createAuditLog({ userId, action: "update_student", entityType: "student", entityId: String(id), details: req.body });
+      res.json(updated);
+    } catch (error) {
+      log(`Error updating student: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/students/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      await storage.deleteStudent(id);
+      await storage.createAuditLog({ userId, action: "delete_student", entityType: "student", entityId: String(id), details: {} });
+      res.json({ message: "Student deleted" });
+    } catch (error) {
+      log(`Error deleting student: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/admin/schools", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const result = await storage.getSchools();
@@ -952,6 +1040,36 @@ export async function registerRoutes(
 
       res.json(updated);
     } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/admin/schools/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const { name, location } = req.body;
+      const updated = await storage.updateSchool(id, { name, location });
+      if (!updated) return res.status(404).json({ message: "School not found" });
+      await storage.createAuditLog({ userId, action: "update_school", entityType: "school", entityId: String(id), details: { name, location } });
+      res.json(updated);
+    } catch (error) {
+      log(`Error updating school: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/schools/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      await storage.deleteSchool(id);
+      await storage.createAuditLog({ userId, action: "delete_school", entityType: "school", entityId: String(id), details: {} });
+      res.json({ message: "School deleted" });
+    } catch (error) {
+      log(`Error deleting school: ${error}`, "error");
       res.status(500).json({ message: "Internal server error" });
     }
   });

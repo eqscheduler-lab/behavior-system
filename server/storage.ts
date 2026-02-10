@@ -55,6 +55,12 @@ export interface IStorage {
   getStudent(id: number): Promise<Student | undefined>;
   getStudentByStudentId(studentId: string): Promise<Student | undefined>;
   createStudent(data: InsertStudent): Promise<Student>;
+  updateStudent(id: number, data: Partial<InsertStudent>): Promise<Student | undefined>;
+  deleteStudent(id: number): Promise<void>;
+  deleteStaffProfile(id: number): Promise<void>;
+  deleteUser(id: string): Promise<void>;
+  deleteSchool(id: number): Promise<void>;
+  updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined>;
 
   getCases(schoolId: number): Promise<Case[]>;
   getAllCases(): Promise<Case[]>;
@@ -197,6 +203,32 @@ export class DatabaseStorage implements IStorage {
   async createStudent(data: InsertStudent): Promise<Student> {
     const [student] = await db.insert(students).values(data).returning();
     return student;
+  }
+
+  async updateStudent(id: number, data: Partial<InsertStudent>): Promise<Student | undefined> {
+    const [student] = await db.update(students).set(data).where(eq(students.id, id)).returning();
+    return student;
+  }
+
+  async deleteStudent(id: number): Promise<void> {
+    await db.delete(students).where(eq(students.id, id));
+  }
+
+  async deleteStaffProfile(id: number): Promise<void> {
+    await db.delete(staffProfiles).where(eq(staffProfiles.id, id));
+  }
+
+  async deleteUser(id: string): Promise<void> {
+    await db.delete(users).where(eq(users.id, id));
+  }
+
+  async deleteSchool(id: number): Promise<void> {
+    await db.delete(schools).where(eq(schools.id, id));
+  }
+
+  async updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined> {
+    const [user] = await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, id)).returning();
+    return user;
   }
 
   async getCases(schoolId: number): Promise<Case[]> {

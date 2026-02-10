@@ -1,7 +1,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -14,13 +14,29 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, Users } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Plus, Search, Users, MoreVertical, Pencil, Trash2, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
@@ -42,6 +58,7 @@ const roleLabels: Record<string, string> = {
   principal: "Principal",
   vp_academic: "VP Academic",
   vp_operations: "VP Operations",
+  school_coordinator: "School Coordinator",
   teacher: "Teacher",
   counselor: "Counselor",
 };
@@ -51,48 +68,105 @@ const roleColors: Record<string, string> = {
   principal: "bg-chart-4/10 text-chart-4",
   vp_academic: "bg-chart-1/10 text-chart-1",
   vp_operations: "bg-chart-3/10 text-chart-3",
+  school_coordinator: "bg-chart-3/10 text-chart-3",
   teacher: "bg-chart-2/10 text-chart-2",
   counselor: "bg-primary/10 text-primary",
 };
+
+const emptyForm = { username: "", email: "", firstName: "", lastName: "", role: "teacher", staffId: "", department: "" };
 
 export default function AdminStaffPage() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
-  const [newUsername, setNewUsername] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState("teacher");
-  const [newStaffId, setNewStaffId] = useState("");
-  const [newDepartment, setNewDepartment] = useState("");
+  const [editStaff, setEditStaff] = useState<StaffWithUser | null>(null);
+  const [deleteStaff, setDeleteStaff] = useState<StaffWithUser | null>(null);
+  const [resetStaff, setResetStaff] = useState<StaffWithUser | null>(null);
+  const [form, setForm] = useState(emptyForm);
 
   const { data: staff, isLoading } = useQuery<StaffWithUser[]>({
     queryKey: ["/api/admin/staff"],
   });
 
-  const addStaffMutation = useMutation({
+  const addMutation = useMutation({
     mutationFn: async () => {
-      await apiRequest("POST", "/api/admin/staff", {
-        username: newUsername,
-        email: newEmail,
-        role: newRole,
-        staffId: newStaffId,
-        department: newDepartment,
-      });
+      await apiRequest("POST", "/api/admin/staff", form);
     },
     onSuccess: () => {
       toast({ title: "Staff member added" });
       setShowAdd(false);
-      setNewUsername("");
-      setNewEmail("");
-      setNewRole("teacher");
-      setNewStaffId("");
-      setNewDepartment("");
+      setForm(emptyForm);
       queryClient.invalidateQueries({ queryKey: ["/api/admin/staff"] });
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     },
   });
+
+  const editMutation = useMutation({
+    mutationFn: async () => {
+      if (!editStaff) return;
+      await apiRequest("PATCH", `/api/admin/staff/${editStaff.id}`, {
+        email: form.email,
+        firstName: form.firstName,
+        lastName: form.lastName,
+        role: form.role,
+        department: form.department,
+        staffId: form.staffId,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Staff updated" });
+      setEditStaff(null);
+      setForm(emptyForm);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/staff"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      if (!deleteStaff) return;
+      await apiRequest("DELETE", `/api/admin/staff/${deleteStaff.id}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Staff member deleted" });
+      setDeleteStaff(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/staff"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: async () => {
+      if (!resetStaff) return;
+      await apiRequest("POST", `/api/admin/staff/${resetStaff.id}/reset-password`);
+    },
+    onSuccess: () => {
+      toast({ title: "Password reset to Staff123" });
+      setResetStaff(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const openEdit = (s: StaffWithUser) => {
+    setForm({
+      username: s.username,
+      email: s.email || "",
+      firstName: s.firstName || "",
+      lastName: s.lastName || "",
+      role: s.role,
+      staffId: s.staffId,
+      department: s.department || "",
+    });
+    setEditStaff(s);
+  };
 
   const filtered = (staff || []).filter((s) => {
     if (!search) return true;
@@ -106,6 +180,64 @@ export default function AdminStaffPage() {
     );
   });
 
+  function StaffForm({ isEdit }: { isEdit: boolean }) {
+    return (
+      <div className="space-y-4 pt-2">
+        {!isEdit && (
+          <div>
+            <label className="text-sm font-medium">Username</label>
+            <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-sm font-medium">First Name</label>
+            <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-staff-first-name" />
+          </div>
+          <div>
+            <label className="text-sm font-medium">Last Name</label>
+            <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Smith" className="mt-1" data-testid="input-staff-last-name" />
+          </div>
+        </div>
+        <div>
+          <label className="text-sm font-medium">Email</label>
+          <Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="staff@school.com" className="mt-1" data-testid="input-staff-email" />
+        </div>
+        <div>
+          <label className="text-sm font-medium">Staff ID</label>
+          <Input value={form.staffId} onChange={(e) => setForm((f) => ({ ...f, staffId: e.target.value }))} placeholder="STF-001" className="mt-1" data-testid="input-staff-id" />
+        </div>
+        <div>
+          <label className="text-sm font-medium">Role</label>
+          <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
+            <SelectTrigger className="mt-1" data-testid="select-staff-role"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="teacher">Teacher</SelectItem>
+              <SelectItem value="counselor">Counselor</SelectItem>
+              <SelectItem value="school_coordinator">School Coordinator</SelectItem>
+              <SelectItem value="vp_academic">VP Academic</SelectItem>
+              <SelectItem value="vp_operations">VP Operations</SelectItem>
+              <SelectItem value="principal">Principal</SelectItem>
+              <SelectItem value="super_admin">Super Admin</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <label className="text-sm font-medium">Department</label>
+          <Input value={form.department} onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))} placeholder="Science" className="mt-1" />
+        </div>
+        <Button
+          onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
+          disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId))}
+          className="w-full"
+          data-testid="button-save-staff"
+        >
+          {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Staff Member"}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -113,94 +245,20 @@ export default function AdminStaffPage() {
           <h1 className="text-2xl font-bold text-foreground">Staff Management</h1>
           <p className="text-sm text-muted-foreground">Manage staff accounts and roles</p>
         </div>
-        <Dialog open={showAdd} onOpenChange={setShowAdd}>
+        <Dialog open={showAdd} onOpenChange={(o) => { setShowAdd(o); if (!o) setForm(emptyForm); }}>
           <DialogTrigger asChild>
-            <Button data-testid="button-add-staff">
-              <Plus className="mr-2 h-4 w-4" /> Add Staff
-            </Button>
+            <Button data-testid="button-add-staff"><Plus className="mr-2 h-4 w-4" /> Add Staff</Button>
           </DialogTrigger>
           <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add Staff Member</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 pt-2">
-              <div>
-                <label className="text-sm font-medium">Username</label>
-                <Input
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="jsmith"
-                  className="mt-1"
-                  data-testid="input-staff-username"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Email</label>
-                <Input
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="staff@school.com"
-                  className="mt-1"
-                  data-testid="input-staff-email"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Staff ID</label>
-                <Input
-                  value={newStaffId}
-                  onChange={(e) => setNewStaffId(e.target.value)}
-                  placeholder="STF-001"
-                  className="mt-1"
-                  data-testid="input-staff-id"
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Role</label>
-                <Select value={newRole} onValueChange={setNewRole}>
-                  <SelectTrigger className="mt-1" data-testid="select-staff-role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="teacher">Teacher</SelectItem>
-                    <SelectItem value="counselor">Counselor</SelectItem>
-                    <SelectItem value="vp_academic">VP Academic</SelectItem>
-                    <SelectItem value="vp_operations">VP Operations</SelectItem>
-                    <SelectItem value="principal">Principal</SelectItem>
-                    <SelectItem value="super_admin">Super Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-sm font-medium">Department</label>
-                <Input
-                  value={newDepartment}
-                  onChange={(e) => setNewDepartment(e.target.value)}
-                  placeholder="Science"
-                  className="mt-1"
-                />
-              </div>
-              <Button
-                onClick={() => addStaffMutation.mutate()}
-                disabled={addStaffMutation.isPending || !newUsername || !newEmail || !newStaffId}
-                className="w-full"
-                data-testid="button-save-staff"
-              >
-                {addStaffMutation.isPending ? "Adding..." : "Add Staff Member"}
-              </Button>
-            </div>
+            <DialogHeader><DialogTitle>Add Staff Member</DialogTitle></DialogHeader>
+            <StaffForm isEdit={false} />
           </DialogContent>
         </Dialog>
       </div>
 
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search staff..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="pl-9"
-          data-testid="input-search-staff"
-        />
+        <Input placeholder="Search staff..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" data-testid="input-search-staff" />
       </div>
 
       <Card>
@@ -217,7 +275,7 @@ export default function AdminStaffPage() {
           ) : (
             <div className="divide-y">
               {filtered.map((s) => (
-                <div key={s.id} className="flex items-center gap-4 px-6 py-4">
+                <div key={s.id} className="flex items-center gap-4 px-6 py-4" data-testid={`row-staff-${s.id}`}>
                   <Avatar className="h-9 w-9">
                     <AvatarFallback className="text-xs">
                       {(s.firstName?.[0] || "") + (s.lastName?.[0] || "")}
@@ -239,12 +297,71 @@ export default function AdminStaffPage() {
                       {s.department}
                     </span>
                   )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" variant="ghost" data-testid={`button-staff-actions-${s.id}`}>
+                        <MoreVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => openEdit(s)} data-testid={`button-edit-staff-${s.id}`}>
+                        <Pencil className="mr-2 h-4 w-4" /> Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setResetStaff(s)} data-testid={`button-reset-password-${s.id}`}>
+                        <KeyRound className="mr-2 h-4 w-4" /> Reset Password
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setDeleteStaff(s)} className="text-destructive" data-testid={`button-delete-staff-${s.id}`}>
+                        <Trash2 className="mr-2 h-4 w-4" /> Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               ))}
             </div>
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!editStaff} onOpenChange={(o) => { if (!o) { setEditStaff(null); setForm(emptyForm); } }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Staff Member</DialogTitle></DialogHeader>
+          <StaffForm isEdit={true} />
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteStaff} onOpenChange={(o) => { if (!o) setDeleteStaff(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Staff Member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {deleteStaff?.firstName} {deleteStaff?.lastName} (@{deleteStaff?.username})? This will remove their account and cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => deleteMutation.mutate()} data-testid="button-confirm-delete">
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!resetStaff} onOpenChange={(o) => { if (!o) setResetStaff(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset Password</AlertDialogTitle>
+            <AlertDialogDescription>
+              Reset the password for {resetStaff?.firstName} {resetStaff?.lastName} (@{resetStaff?.username}) to the default password "Staff123"?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => resetMutation.mutate()} data-testid="button-confirm-reset">
+              {resetMutation.isPending ? "Resetting..." : "Reset Password"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
