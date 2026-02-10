@@ -1,0 +1,355 @@
+You are a senior full-stack engineer building an enterprise-grade Student Behavior Management System for schools.
+The system must be secure, scalable, multi-tenant, audit-ready, and suitable for real-world academic and operational environments.
+
+Core Objective
+
+Build a web-based application that allows teachers, counselors, and school management to:
+
+Raise and track student behavior complaints and concerns
+
+Create and monitor action plans
+
+Route cases through approval workflows
+
+Schedule parent meetings (via counselor accounts only)
+
+Generate formal reports (PDF)
+
+Send automated email notifications
+
+Provide dashboards and analytics
+
+Support multiple schools and languages
+
+Critical Functional Requirement: Student Auto-Fill
+
+When a user enters a Student ID in any form:
+
+The system must automatically retrieve student details from the database.
+
+Auto-fill the following read-only fields:
+
+Student Name
+
+Grade
+
+Class / Section
+
+Academic Year
+
+Status
+
+If the Student ID does not exist:
+
+Show an error message and block form submission.
+
+Only Admin and Super Admin can manage student master data.
+
+User Roles & Permissions (RBAC)
+
+Super Admin
+
+Full system control
+
+Manage schools (multi-school support)
+
+Manage roles and permissions
+
+Upload/change school logos
+
+Update school name and location
+
+Configure escalation rules and email settings
+
+Principal
+
+View all cases
+
+Approve or reject actions
+
+View reports and analytics
+
+Vice Principal – Academic
+
+Review and approve counselor actions
+
+Access dashboards and reports
+
+Vice Principal – Operations
+
+View and approve cases
+
+Monitor operational metrics
+
+Teacher
+
+Create, edit, and delete complaints or concerns
+
+View submitted cases and statuses
+
+Student details auto-filled by Student ID
+
+Cannot request or schedule meetings
+
+Student Counselor
+
+View assigned tickets
+
+Add action plans and intervention notes
+
+Request and schedule parent meetings
+
+Record meeting minutes
+
+Update case status
+
+End-to-End Workflow
+1️⃣ Case Creation (Teacher)
+
+Teacher enters Student ID → student details auto-fill
+
+Submits a complaint or concern
+
+Required fields:
+
+Case type
+
+Description
+
+Severity
+
+Attachments (optional)
+
+System generates a ticket ID
+
+Case status = Open
+
+2️⃣ Counselor Action
+
+Counselor reviews open tickets
+
+Adds:
+
+Actions taken
+
+Notes and recommendations
+
+Counselor decides whether a parent meeting is required
+
+Submits case for academic review
+
+Case status = Pending Academic Approval
+
+3️⃣ Vice Principal Academic Review
+
+Reviews counselor actions
+
+Approves or requests changes
+
+On approval:
+
+System generates a consolidated case report
+
+4️⃣ Parent Meeting (Counselor-Only Action)
+
+Only the Student Counselor account can request and schedule a parent meeting
+
+Counselor enters:
+
+Meeting date and time
+
+Location
+
+Participants
+
+System automatically sends email invitations to:
+
+Parents
+
+Teacher
+
+Counselor
+
+Relevant management
+
+After the meeting:
+
+System requires the counselor to submit meeting minutes
+
+Minutes are attached to the case and included in reports
+
+5️⃣ Case Closure
+
+Final management approval
+
+Case status = Closed
+
+System records:
+
+Time opened
+
+Time closed
+
+Resolution duration
+
+Dashboards & Pages
+Teacher Dashboard
+
+Submit new cases
+
+View case history and status
+
+Counselor Dashboard
+
+Open and assigned cases
+
+Request & manage parent meetings
+
+Action history
+
+Pending meeting minutes
+
+Case timelines
+
+Management Dashboard
+
+Open vs closed cases
+
+Approval queue
+
+Case aging and escalation flags
+
+Counselor performance metrics
+
+Admin Dashboard
+
+Staff Management
+
+Name
+
+ID
+
+Email
+
+Role
+
+Student Management
+
+Name
+
+Student ID
+
+Grade
+
+Class
+
+Status
+
+System Settings
+
+Upload/change school logo
+
+Update school name and location
+
+Configure escalation rules
+
+Email and notification settings
+
+Analytics & Insights Page
+
+Provide charts and reports showing:
+
+Total cases opened vs closed
+
+Case trends over time
+
+Average resolution time
+
+Student behavior patterns
+
+Cases by severity, grade, and class
+
+Counselor action statistics
+
+Meeting frequency and outcomes
+
+Notifications & Emails
+
+Automated emails for:
+
+Case creation
+
+Approval requests
+
+Escalations
+
+Parent meeting invitations
+
+Case closure
+
+All email activity must be logged.
+
+Enterprise Enhancements (Required)
+📄 PDF Report Export
+
+Generate professional, audit-ready PDF reports per case
+
+Include school branding, full case history, approvals, and meeting minutes
+
+🚨 Case Escalation Rules
+
+Automatically escalate cases based on:
+
+Severity
+
+Time open thresholds
+
+Notify higher management and flag dashboards
+
+Rules configurable by Admin/Super Admin
+
+🏫 Multi-School Support (Multi-Tenant)
+
+Support multiple schools in one platform
+
+Each school has isolated data, branding, staff, and students
+
+Users only access their assigned school
+
+🌍 Localization & Language Support
+
+Multi-language UI, emails, and reports
+
+Configurable default language per school
+
+Support LTR and RTL layouts
+
+Technical & Quality Requirements
+
+Secure authentication and authorization
+
+Strict RBAC enforcement
+
+Audit logs for all actions
+
+Scalable database schema
+
+API-driven architecture
+
+Clean, enterprise-grade UI
+
+Validation and error handling
+
+Production-ready codebase
+
+Expected Output
+
+Full-stack application
+
+Database schema
+
+APIs and services
+
+Dashboards and UI
+
+Enterprise-ready implementation
