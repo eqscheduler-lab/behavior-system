@@ -1,38 +1,385 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { eq, and, desc, count, sql, ne, isNull, lt, inArray } from "drizzle-orm";
+import {
+  users,
+  schools,
+  staffProfiles,
+  students,
+  cases,
+  caseActions,
+  meetings,
+  approvals,
+  auditLogs,
+  escalationRules,
+  notifications,
+  type User,
+  type InsertSchool,
+  type School,
+  type InsertStaffProfile,
+  type StaffProfile,
+  type InsertStudent,
+  type Student,
+  type InsertCase,
+  type Case,
+  type InsertCaseAction,
+  type CaseAction,
+  type InsertMeeting,
+  type Meeting,
+  type InsertApproval,
+  type Approval,
+  type InsertAuditLog,
+  type AuditLog,
+  type InsertEscalationRule,
+  type EscalationRule,
+  type InsertNotification,
+  type Notification,
+} from "@shared/schema";
+import type { UpsertUser } from "@shared/models/auth";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  upsertUser(user: UpsertUser): Promise<User>;
+
+  getSchools(): Promise<School[]>;
+  getSchool(id: number): Promise<School | undefined>;
+  createSchool(data: InsertSchool): Promise<School>;
+  updateSchool(id: number, data: Partial<InsertSchool>): Promise<School | undefined>;
+
+  getStaffProfile(userId: string): Promise<StaffProfile | undefined>;
+  getStaffBySchool(schoolId: number): Promise<any[]>;
+  createStaffProfile(data: InsertStaffProfile): Promise<StaffProfile>;
+  updateStaffProfile(id: number, data: Partial<InsertStaffProfile>): Promise<StaffProfile | undefined>;
+
+  getStudents(schoolId: number): Promise<Student[]>;
+  getStudent(id: number): Promise<Student | undefined>;
+  getStudentByStudentId(studentId: string): Promise<Student | undefined>;
+  createStudent(data: InsertStudent): Promise<Student>;
+
+  getCases(schoolId: number): Promise<Case[]>;
+  getCasesByUser(userId: string): Promise<Case[]>;
+  getCase(id: number): Promise<Case | undefined>;
+  createCase(data: InsertCase & { ticketId: string }): Promise<Case>;
+  updateCase(id: number, data: Partial<Case>): Promise<Case | undefined>;
+  getPendingApprovalCases(schoolId: number): Promise<Case[]>;
+
+  getCaseActions(caseId: number): Promise<CaseAction[]>;
+  createCaseAction(data: InsertCaseAction): Promise<CaseAction>;
+
+  getMeetings(schoolId: number): Promise<Meeting[]>;
+  getMeetingsByCase(caseId: number): Promise<Meeting[]>;
+  getMeeting(id: number): Promise<Meeting | undefined>;
+  createMeeting(data: InsertMeeting): Promise<Meeting>;
+  updateMeeting(id: number, data: Partial<Meeting>): Promise<Meeting | undefined>;
+
+  getApprovals(caseId: number): Promise<Approval[]>;
+  createApproval(data: InsertApproval): Promise<Approval>;
+
+  createAuditLog(data: InsertAuditLog): Promise<AuditLog>;
+
+  getEscalationRules(schoolId: number): Promise<EscalationRule[]>;
+  createEscalationRule(data: InsertEscalationRule): Promise<EscalationRule>;
+
+  getNotifications(userId: string): Promise<Notification[]>;
+  getUnreadNotificationCount(userId: string): Promise<number>;
+  createNotification(data: InsertNotification): Promise<Notification>;
+  markNotificationRead(id: number): Promise<void>;
+  markAllNotificationsRead(userId: string): Promise<void>;
+
+  getCaseStats(schoolId: number): Promise<{ total: number; open: number; closed: number; pending: number }>;
+  getAnalytics(schoolId: number): Promise<any>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          email: userData.email,
+          firstName: userData.firstName,
+          lastName: userData.lastName,
+          profileImageUrl: userData.profileImageUrl,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  async getSchools(): Promise<School[]> {
+    return db.select().from(schools).orderBy(schools.name);
+  }
+
+  async getSchool(id: number): Promise<School | undefined> {
+    const [school] = await db.select().from(schools).where(eq(schools.id, id));
+    return school;
+  }
+
+  async createSchool(data: InsertSchool): Promise<School> {
+    const [school] = await db.insert(schools).values(data).returning();
+    return school;
+  }
+
+  async updateSchool(id: number, data: Partial<InsertSchool>): Promise<School | undefined> {
+    const [school] = await db.update(schools).set(data).where(eq(schools.id, id)).returning();
+    return school;
+  }
+
+  async getStaffProfile(userId: string): Promise<StaffProfile | undefined> {
+    const [profile] = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId));
+    return profile;
+  }
+
+  async getStaffBySchool(schoolId: number): Promise<any[]> {
+    const results = await db
+      .select({
+        id: staffProfiles.id,
+        staffId: staffProfiles.staffId,
+        role: staffProfiles.role,
+        department: staffProfiles.department,
+        isActive: staffProfiles.isActive,
+        userId: staffProfiles.userId,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(staffProfiles)
+      .innerJoin(users, eq(staffProfiles.userId, users.id))
+      .where(eq(staffProfiles.schoolId, schoolId))
+      .orderBy(staffProfiles.role, users.lastName);
+    return results;
+  }
+
+  async createStaffProfile(data: InsertStaffProfile): Promise<StaffProfile> {
+    const [profile] = await db.insert(staffProfiles).values(data).returning();
+    return profile;
+  }
+
+  async updateStaffProfile(id: number, data: Partial<InsertStaffProfile>): Promise<StaffProfile | undefined> {
+    const [profile] = await db.update(staffProfiles).set(data).where(eq(staffProfiles.id, id)).returning();
+    return profile;
+  }
+
+  async getStudents(schoolId: number): Promise<Student[]> {
+    return db.select().from(students).where(eq(students.schoolId, schoolId)).orderBy(students.lastName);
+  }
+
+  async getStudent(id: number): Promise<Student | undefined> {
+    const [student] = await db.select().from(students).where(eq(students.id, id));
+    return student;
+  }
+
+  async getStudentByStudentId(studentId: string): Promise<Student | undefined> {
+    const [student] = await db.select().from(students).where(eq(students.studentId, studentId));
+    return student;
+  }
+
+  async createStudent(data: InsertStudent): Promise<Student> {
+    const [student] = await db.insert(students).values(data).returning();
+    return student;
+  }
+
+  async getCases(schoolId: number): Promise<Case[]> {
+    return db.select().from(cases).where(eq(cases.schoolId, schoolId)).orderBy(desc(cases.createdAt));
+  }
+
+  async getCasesByUser(userId: string): Promise<Case[]> {
+    return db.select().from(cases).where(eq(cases.createdBy, userId)).orderBy(desc(cases.createdAt));
+  }
+
+  async getCase(id: number): Promise<Case | undefined> {
+    const [c] = await db.select().from(cases).where(eq(cases.id, id));
+    return c;
+  }
+
+  async createCase(data: InsertCase & { ticketId: string }): Promise<Case> {
+    const [c] = await db.insert(cases).values(data).returning();
+    return c;
+  }
+
+  async updateCase(id: number, data: Partial<Case>): Promise<Case | undefined> {
+    const [c] = await db.update(cases).set({ ...data, updatedAt: new Date() }).where(eq(cases.id, id)).returning();
+    return c;
+  }
+
+  async getPendingApprovalCases(schoolId: number): Promise<Case[]> {
+    return db
+      .select()
+      .from(cases)
+      .where(and(eq(cases.schoolId, schoolId), eq(cases.status, "pending_academic_approval")))
+      .orderBy(desc(cases.createdAt));
+  }
+
+  async getCaseActions(caseId: number): Promise<CaseAction[]> {
+    return db.select().from(caseActions).where(eq(caseActions.caseId, caseId)).orderBy(desc(caseActions.createdAt));
+  }
+
+  async createCaseAction(data: InsertCaseAction): Promise<CaseAction> {
+    const [action] = await db.insert(caseActions).values(data).returning();
+    return action;
+  }
+
+  async getMeetings(schoolId: number): Promise<Meeting[]> {
+    return db.select().from(meetings).where(eq(meetings.schoolId, schoolId)).orderBy(desc(meetings.meetingDate));
+  }
+
+  async getMeetingsByCase(caseId: number): Promise<Meeting[]> {
+    return db.select().from(meetings).where(eq(meetings.caseId, caseId)).orderBy(desc(meetings.meetingDate));
+  }
+
+  async getMeeting(id: number): Promise<Meeting | undefined> {
+    const [m] = await db.select().from(meetings).where(eq(meetings.id, id));
+    return m;
+  }
+
+  async createMeeting(data: InsertMeeting): Promise<Meeting> {
+    const [m] = await db.insert(meetings).values(data).returning();
+    return m;
+  }
+
+  async updateMeeting(id: number, data: Partial<Meeting>): Promise<Meeting | undefined> {
+    const [m] = await db.update(meetings).set(data).where(eq(meetings.id, id)).returning();
+    return m;
+  }
+
+  async getApprovals(caseId: number): Promise<Approval[]> {
+    return db.select().from(approvals).where(eq(approvals.caseId, caseId)).orderBy(desc(approvals.createdAt));
+  }
+
+  async createApproval(data: InsertApproval): Promise<Approval> {
+    const [a] = await db.insert(approvals).values(data).returning();
+    return a;
+  }
+
+  async createAuditLog(data: InsertAuditLog): Promise<AuditLog> {
+    const [log] = await db.insert(auditLogs).values(data).returning();
+    return log;
+  }
+
+  async getEscalationRules(schoolId: number): Promise<EscalationRule[]> {
+    return db.select().from(escalationRules).where(eq(escalationRules.schoolId, schoolId));
+  }
+
+  async createEscalationRule(data: InsertEscalationRule): Promise<EscalationRule> {
+    const [rule] = await db.insert(escalationRules).values(data).returning();
+    return rule;
+  }
+
+  async getNotifications(userId: string): Promise<Notification[]> {
+    return db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.recipientId, userId))
+      .orderBy(desc(notifications.sentAt))
+      .limit(50);
+  }
+
+  async getUnreadNotificationCount(userId: string): Promise<number> {
+    const [result] = await db
+      .select({ count: count() })
+      .from(notifications)
+      .where(and(eq(notifications.recipientId, userId), eq(notifications.isRead, false)));
+    return result?.count || 0;
+  }
+
+  async createNotification(data: InsertNotification): Promise<Notification> {
+    const [n] = await db.insert(notifications).values(data).returning();
+    return n;
+  }
+
+  async markNotificationRead(id: number): Promise<void> {
+    await db.update(notifications).set({ isRead: true }).where(eq(notifications.id, id));
+  }
+
+  async markAllNotificationsRead(userId: string): Promise<void> {
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(and(eq(notifications.recipientId, userId), eq(notifications.isRead, false)));
+  }
+
+  async getCaseStats(schoolId: number): Promise<{ total: number; open: number; closed: number; pending: number }> {
+    const allCases = await db.select().from(cases).where(eq(cases.schoolId, schoolId));
+    return {
+      total: allCases.length,
+      open: allCases.filter((c) => c.status === "open" || c.status === "counselor_review").length,
+      closed: allCases.filter((c) => c.status === "closed").length,
+      pending: allCases.filter((c) => c.status === "pending_academic_approval" || c.status === "approved").length,
+    };
+  }
+
+  async getAnalytics(schoolId: number): Promise<any> {
+    const allCases = await db.select().from(cases).where(eq(cases.schoolId, schoolId));
+    const allMeetings = await db.select().from(meetings).where(eq(meetings.schoolId, schoolId));
+    const allStudents = await db.select().from(students).where(eq(students.schoolId, schoolId));
+
+    const openCases = allCases.filter((c) => c.status !== "closed");
+    const closedCases = allCases.filter((c) => c.status === "closed");
+
+    const avgResolution = closedCases.length > 0
+      ? closedCases.reduce((sum, c) => {
+          const days = c.closedAt && c.createdAt
+            ? (new Date(c.closedAt).getTime() - new Date(c.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+            : 0;
+          return sum + days;
+        }, 0) / closedCases.length
+      : 0;
+
+    const bySeverity = ["low", "medium", "high", "critical"].map((s) => ({
+      name: s.charAt(0).toUpperCase() + s.slice(1),
+      value: allCases.filter((c) => c.severity === s).length,
+    }));
+
+    const byType = ["behavioral", "academic", "attendance", "bullying", "disciplinary", "other"].map((t) => ({
+      name: t.charAt(0).toUpperCase() + t.slice(1),
+      value: allCases.filter((c) => c.caseType === t).length,
+    })).filter((d) => d.value > 0);
+
+    const gradeMap: Record<string, number> = {};
+    for (const c of allCases) {
+      const student = allStudents.find((s) => s.id === c.studentId);
+      if (student) {
+        gradeMap[student.grade] = (gradeMap[student.grade] || 0) + 1;
+      }
+    }
+    const byGrade = Object.entries(gradeMap).map(([grade, cnt]) => ({ grade: `Grade ${grade}`, count: cnt }));
+
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const now = new Date();
+    const trend = [];
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const month = monthNames[date.getMonth()];
+      const year = date.getFullYear();
+      const m = date.getMonth();
+      const opened = allCases.filter((c) => c.createdAt && new Date(c.createdAt).getMonth() === m && new Date(c.createdAt).getFullYear() === year).length;
+      const closed = closedCases.filter((c) => c.closedAt && new Date(c.closedAt).getMonth() === m && new Date(c.closedAt).getFullYear() === year).length;
+      trend.push({ month, opened, closed });
+    }
+
+    return {
+      totalOpen: openCases.length,
+      totalClosed: closedCases.length,
+      avgResolutionDays: avgResolution,
+      totalEscalated: allCases.filter((c) => c.escalated).length,
+      bySeverity,
+      byType,
+      byGrade,
+      trend,
+      meetingStats: {
+        total: allMeetings.length,
+        completed: allMeetings.filter((m) => m.status === "completed").length,
+        pending: allMeetings.filter((m) => m.status === "scheduled").length,
+      },
+    };
+  }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

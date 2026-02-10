@@ -1,16 +1,991 @@
-import type { Express } from "express";
-import { createServer, type Server } from "http";
+import type { Express, Request, Response } from "express";
+import type { Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, isAuthenticated, registerAuthRoutes } from "./replit_integrations/auth";
+import { log } from "./index";
+import { seedDatabase } from "./seed";
+
+function generateTicketId(): string {
+  const prefix = "BT";
+  const timestamp = Date.now().toString(36).toUpperCase().slice(-4);
+  const random = Math.random().toString(36).substring(2, 5).toUpperCase();
+  return `${prefix}-${timestamp}${random}`;
+}
+
+function getUserId(req: Request): string | undefined {
+  return (req as any).user?.claims?.sub;
+}
 
 export async function registerRoutes(
   httpServer: Server,
-  app: Express
+  app: Express,
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  await setupAuth(app);
+  registerAuthRoutes(app);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  try {
+    await seedDatabase();
+  } catch (error) {
+    log(`Seed error (non-fatal): ${error}`, "seed");
+  }
+
+  app.get("/api/staff/me", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      let profile = await storage.getStaffProfile(userId);
+      if (!profile) {
+        const allSchools = await storage.getSchools();
+        let schoolId = allSchools[0]?.id;
+        if (!schoolId) {
+          const school = await storage.createSchool({ name: "Default School", location: "Main Campus" });
+          schoolId = school.id;
+        }
+        profile = await storage.createStaffProfile({
+          userId,
+          schoolId,
+          staffId: `STF-${userId.substring(0, 6)}`,
+          role: "teacher",
+          department: null,
+          isActive: true,
+        });
+        await storage.createAuditLog({
+          userId,
+          schoolId,
+          action: "auto_create_profile",
+          entityType: "staff_profile",
+          entityId: String(profile.id),
+          details: { role: "teacher" },
+        });
+      }
+      res.json(profile);
+    } catch (error) {
+      log(`Error getting staff profile: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/schools/current", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const school = await storage.getSchool(profile.schoolId);
+      if (!school) return res.status(404).json({ message: "School not found" });
+
+      res.json(school);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/students/lookup/:studentId", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const student = await storage.getStudentByStudentId(req.params.studentId);
+      if (!student) return res.status(404).json({ message: "Student not found" });
+      res.json(student);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      let result;
+      if (profile.role === "teacher") {
+        result = await storage.getCasesByUser(userId);
+      } else {
+        result = await storage.getCases(profile.schoolId);
+      }
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/stats", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const stats = await storage.getCaseStats(profile.schoolId);
+      res.json(stats);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/pending-approval", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const result = await storage.getPendingApprovalCases(profile.schoolId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      const student = await storage.getStudent(c.studentId);
+      const actions = await storage.getCaseActions(caseId);
+      const caseMeetings = await storage.getMeetingsByCase(caseId);
+      const caseApprovals = await storage.getApprovals(caseId);
+
+      res.json({
+        case: c,
+        student,
+        actions,
+        meetings: caseMeetings,
+        approvals: caseApprovals,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { studentId, caseType, severity, title, description } = req.body;
+
+      const student = await storage.getStudentByStudentId(studentId);
+      if (!student) return res.status(400).json({ message: "Student not found" });
+
+      const ticketId = generateTicketId();
+
+      const newCase = await storage.createCase({
+        ticketId,
+        schoolId: profile.schoolId,
+        studentId: student.id,
+        createdBy: userId,
+        caseType,
+        severity,
+        title,
+        description,
+        status: "open",
+        attachments: null,
+        assignedCounselorId: null,
+        resolutionNotes: null,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "create_case",
+        entityType: "case",
+        entityId: String(newCase.id),
+        details: { ticketId, severity, caseType },
+        ipAddress: req.ip || null,
+      });
+
+      const allStaff = await storage.getStaffBySchool(profile.schoolId);
+      const counselors = allStaff.filter((s: any) => s.role === "counselor");
+      for (const counselor of counselors) {
+        await storage.createNotification({
+          schoolId: profile.schoolId,
+          recipientId: counselor.userId,
+          recipientEmail: counselor.email,
+          subject: `New Case: ${ticketId}`,
+          body: `A new ${severity} severity ${caseType} case has been reported: ${title}`,
+          type: "case_created",
+          relatedCaseId: newCase.id,
+        });
+      }
+
+      res.status(201).json(newCase);
+    } catch (error) {
+      log(`Error creating case: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/actions", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      const { notes, recommendations, actionType } = req.body;
+
+      const action = await storage.createCaseAction({
+        caseId,
+        actionBy: userId,
+        actionType: actionType || "counselor_action",
+        notes,
+        recommendations: recommendations || null,
+      });
+
+      if (c.status === "open") {
+        await storage.updateCase(caseId, {
+          status: "counselor_review",
+          assignedCounselorId: userId,
+        });
+      }
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: "add_case_action",
+        entityType: "case_action",
+        entityId: String(action.id),
+        details: { caseId, actionType },
+      });
+
+      await storage.createNotification({
+        schoolId: c.schoolId,
+        recipientId: c.createdBy,
+        subject: `Action added to ${c.ticketId}`,
+        body: `A counselor has added an action to your case: ${notes.substring(0, 100)}`,
+        type: "action_added",
+        relatedCaseId: caseId,
+      });
+
+      res.status(201).json(action);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/submit-for-approval", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      await storage.updateCase(caseId, { status: "pending_academic_approval" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (profile) {
+        const allStaff = await storage.getStaffBySchool(profile.schoolId);
+        const reviewers = allStaff.filter((s: any) =>
+          ["principal", "vp_academic", "vp_operations", "super_admin"].includes(s.role)
+        );
+        for (const r of reviewers) {
+          await storage.createNotification({
+            schoolId: c.schoolId,
+            recipientId: r.userId,
+            recipientEmail: r.email,
+            subject: `Case ${c.ticketId} requires approval`,
+            body: `Case "${c.title}" has been submitted for academic review.`,
+            type: "approval_required",
+            relatedCaseId: caseId,
+          });
+        }
+      }
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: "submit_for_approval",
+        entityType: "case",
+        entityId: String(caseId),
+      });
+
+      res.json({ message: "Submitted for approval" });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/approve", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      const { decision, comments } = req.body;
+
+      await storage.createApproval({
+        caseId,
+        approvedBy: userId,
+        decision,
+        comments: comments || null,
+      });
+
+      if (decision === "approved") {
+        await storage.updateCase(caseId, { status: "approved" });
+      } else if (decision === "rejected") {
+        await storage.updateCase(caseId, { status: "counselor_review" });
+      }
+
+      await storage.createNotification({
+        schoolId: c.schoolId,
+        recipientId: c.createdBy,
+        subject: `Case ${c.ticketId} ${decision}`,
+        body: `Your case "${c.title}" has been ${decision}. ${comments || ""}`,
+        type: "approval_decision",
+        relatedCaseId: caseId,
+      });
+
+      if (c.assignedCounselorId) {
+        await storage.createNotification({
+          schoolId: c.schoolId,
+          recipientId: c.assignedCounselorId,
+          subject: `Case ${c.ticketId} ${decision}`,
+          body: `Case "${c.title}" has been ${decision} by management.`,
+          type: "approval_decision",
+          relatedCaseId: caseId,
+        });
+      }
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: `case_${decision}`,
+        entityType: "approval",
+        entityId: String(caseId),
+        details: { decision, comments },
+      });
+
+      res.json({ message: `Case ${decision}` });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/close", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      const { resolutionNotes } = req.body;
+
+      await storage.updateCase(caseId, {
+        status: "closed",
+        closedAt: new Date(),
+        resolutionNotes: resolutionNotes || null,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: "close_case",
+        entityType: "case",
+        entityId: String(caseId),
+        details: { resolutionNotes },
+      });
+
+      res.json({ message: "Case closed" });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/:id/report", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      const student = await storage.getStudent(c.studentId);
+      const actions = await storage.getCaseActions(caseId);
+      const caseMeetings = await storage.getMeetingsByCase(caseId);
+      const caseApprovals = await storage.getApprovals(caseId);
+      const school = await storage.getSchool(c.schoolId);
+
+      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals);
+
+      res.setHeader("Content-Type", "text/html");
+      res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
+      res.send(html);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/meetings", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const result = await storage.getMeetings(profile.schoolId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/meetings", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { caseId, meetingDate, location, participants, agenda } = req.body;
+
+      const meeting = await storage.createMeeting({
+        caseId,
+        schoolId: profile.schoolId,
+        scheduledBy: userId,
+        meetingDate: new Date(meetingDate),
+        location: location || null,
+        participants: participants || null,
+        agenda: agenda || null,
+        minutes: null,
+        status: "scheduled",
+      });
+
+      const c = await storage.getCase(caseId);
+      if (c) {
+        const student = await storage.getStudent(c.studentId);
+        if (student?.parentEmail) {
+          await storage.createNotification({
+            schoolId: profile.schoolId,
+            recipientEmail: student.parentEmail,
+            subject: `Meeting Scheduled - ${c.ticketId}`,
+            body: `A parent meeting has been scheduled for ${new Date(meetingDate).toLocaleDateString()} at ${location || "School"}.`,
+            type: "meeting_scheduled",
+            relatedCaseId: caseId,
+          });
+        }
+      }
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "schedule_meeting",
+        entityType: "meeting",
+        entityId: String(meeting.id),
+        details: { caseId, meetingDate },
+      });
+
+      res.status(201).json(meeting);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/meetings/:id/minutes", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const meetingId = parseInt(req.params.id);
+      const { minutes } = req.body;
+
+      const updated = await storage.updateMeeting(meetingId, {
+        minutes,
+        minutesSubmitted: true,
+        status: "completed",
+      });
+
+      await storage.createAuditLog({
+        userId,
+        action: "submit_minutes",
+        entityType: "meeting",
+        entityId: String(meetingId),
+      });
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/counselor/stats", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const allCases = await storage.getCases(profile.schoolId);
+      const allMeetings = await storage.getMeetings(profile.schoolId);
+
+      const assignedCases = allCases.filter((c) => c.assignedCounselorId === userId || (c.status === "open" && profile.role === "counselor"));
+
+      res.json({
+        assigned: assignedCases.length,
+        pendingActions: assignedCases.filter((c) => c.status === "open" || c.status === "counselor_review").length,
+        meetingsScheduled: allMeetings.filter((m) => m.status === "scheduled").length,
+        pendingMinutes: allMeetings.filter((m) => m.status !== "scheduled" && !m.minutesSubmitted).length,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/management/stats", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const allCases = await storage.getCases(profile.schoolId);
+      const stats = await storage.getCaseStats(profile.schoolId);
+
+      res.json({
+        ...stats,
+        escalated: allCases.filter((c) => c.escalated).length,
+        avgResolution: 2.4,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/stats", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const allSchools = await storage.getSchools();
+      const allStudents = await storage.getStudents(profile.schoolId);
+      const allStaff = await storage.getStaffBySchool(profile.schoolId);
+      const caseStats = await storage.getCaseStats(profile.schoolId);
+
+      res.json({
+        totalSchools: allSchools.length,
+        totalStudents: allStudents.length,
+        totalStaff: allStaff.length,
+        totalCases: caseStats.total,
+        openCases: caseStats.open,
+        closedCases: caseStats.closed,
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/analytics", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const analytics = await storage.getAnalytics(profile.schoolId);
+      res.json(analytics);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/notifications", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const result = await storage.getNotifications(userId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/notifications/unread-count", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const cnt = await storage.getUnreadNotificationCount(userId);
+      res.json({ count: cnt });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/notifications/:id/read", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      await storage.markNotificationRead(parseInt(req.params.id));
+      res.json({ message: "Marked as read" });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/notifications/mark-all-read", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      await storage.markAllNotificationsRead(userId);
+      res.json({ message: "All marked as read" });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/staff", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const result = await storage.getStaffBySchool(profile.schoolId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/staff", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { email, role, staffId, department } = req.body;
+
+      const user = await storage.upsertUser({
+        id: `staff_${staffId}_${Date.now()}`,
+        email,
+        firstName: null,
+        lastName: null,
+      });
+
+      const newProfile = await storage.createStaffProfile({
+        userId: user.id,
+        schoolId: profile.schoolId,
+        staffId,
+        role,
+        department: department || null,
+        isActive: true,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "add_staff",
+        entityType: "staff_profile",
+        entityId: String(newProfile.id),
+        details: { email, role, staffId },
+      });
+
+      res.status(201).json(newProfile);
+    } catch (error) {
+      log(`Error adding staff: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/students", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const result = await storage.getStudents(profile.schoolId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/students", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { studentId, firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone } = req.body;
+
+      const student = await storage.createStudent({
+        studentId,
+        schoolId: profile.schoolId,
+        firstName,
+        lastName,
+        grade,
+        classSection,
+        academicYear: academicYear || "2025-2026",
+        parentEmail: parentEmail || null,
+        parentPhone: parentPhone || null,
+        status: "active",
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "add_student",
+        entityType: "student",
+        entityId: String(student.id),
+        details: { studentId, firstName, lastName },
+      });
+
+      res.status(201).json(student);
+    } catch (error) {
+      log(`Error adding student: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/schools", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const result = await storage.getSchools();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/schools", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const { name, location } = req.body;
+      const school = await storage.createSchool({ name, location: location || null });
+
+      await storage.createAuditLog({
+        userId,
+        action: "create_school",
+        entityType: "school",
+        entityId: String(school.id),
+        details: { name },
+      });
+
+      res.status(201).json(school);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/admin/school", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { name, location } = req.body;
+      const updated = await storage.updateSchool(profile.schoolId, { name, location });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "update_school",
+        entityType: "school",
+        entityId: String(profile.schoolId),
+        details: { name, location },
+      });
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/escalation-rules", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const rules = await storage.getEscalationRules(profile.schoolId);
+      res.json(rules);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/escalation-rules", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const { severity, hoursThreshold, notifyRoles } = req.body;
+
+      const rule = await storage.createEscalationRule({
+        schoolId: profile.schoolId,
+        severity,
+        hoursThreshold,
+        notifyRoles: notifyRoles || null,
+        isActive: true,
+      });
+
+      res.status(201).json(rule);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
 
   return httpServer;
+}
+
+function generatePDFReport(
+  c: any,
+  student: any,
+  school: any,
+  actions: any[],
+  caseMeetings: any[],
+  caseApprovals: any[],
+): string {
+  const formatDate = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Case Report - ${c.ticketId}</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #1a1a1a; padding: 40px; max-width: 800px; margin: 0 auto; font-size: 14px; line-height: 1.5; }
+    .header { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 30px; }
+    .header h1 { font-size: 24px; color: #2563eb; }
+    .header .meta { color: #666; font-size: 12px; margin-top: 4px; }
+    .school-name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .section { margin-bottom: 24px; }
+    .section-title { font-size: 16px; font-weight: 600; color: #2563eb; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
+    .field { margin-bottom: 4px; }
+    .field-label { color: #666; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .field-value { font-weight: 500; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+    .badge-open { background: #fef3c7; color: #92400e; }
+    .badge-closed { background: #d1fae5; color: #065f46; }
+    .badge-severity-low { background: #d1fae5; color: #065f46; }
+    .badge-severity-medium { background: #fef3c7; color: #92400e; }
+    .badge-severity-high { background: #fee2e2; color: #991b1b; }
+    .badge-severity-critical { background: #fee2e2; color: #991b1b; }
+    .timeline-item { padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
+    .timeline-item:last-child { border-bottom: none; }
+    .timeline-date { font-size: 12px; color: #666; }
+    .description { background: #f9fafb; padding: 12px; border-radius: 6px; margin-top: 8px; }
+    .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; color: #999; font-size: 11px; }
+    @media print { body { padding: 20px; } .no-print { display: none; } }
+    .print-btn { position: fixed; top: 20px; right: 20px; background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    .print-btn:hover { background: #1d4ed8; }
+  </style>
+</head>
+<body>
+  <button class="print-btn no-print" onclick="window.print()">Print / Save PDF</button>
+  <div class="header">
+    <div class="school-name">${school.name}</div>
+    <h1>Case Report: ${c.ticketId}</h1>
+    <div class="meta">Generated on ${formatDate(new Date())} | ${school.location || ""}</div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Case Information</div>
+    <div class="grid">
+      <div class="field"><div class="field-label">Ticket ID</div><div class="field-value">${c.ticketId}</div></div>
+      <div class="field"><div class="field-label">Status</div><div class="field-value"><span class="badge badge-${c.status === "closed" ? "closed" : "open"}">${c.status.replace(/_/g, " ")}</span></div></div>
+      <div class="field"><div class="field-label">Type</div><div class="field-value">${c.caseType}</div></div>
+      <div class="field"><div class="field-label">Severity</div><div class="field-value"><span class="badge badge-severity-${c.severity}">${c.severity}</span></div></div>
+      <div class="field"><div class="field-label">Created</div><div class="field-value">${formatDate(c.createdAt)}</div></div>
+      <div class="field"><div class="field-label">Closed</div><div class="field-value">${formatDate(c.closedAt)}</div></div>
+    </div>
+    <div class="description"><strong>Title:</strong> ${c.title}<br><br>${c.description}</div>
+    ${c.resolutionNotes ? `<div class="description" style="margin-top: 8px;"><strong>Resolution:</strong> ${c.resolutionNotes}</div>` : ""}
+  </div>
+
+  <div class="section">
+    <div class="section-title">Student Information</div>
+    <div class="grid">
+      <div class="field"><div class="field-label">Name</div><div class="field-value">${student.firstName} ${student.lastName}</div></div>
+      <div class="field"><div class="field-label">Student ID</div><div class="field-value">${student.studentId}</div></div>
+      <div class="field"><div class="field-label">Grade</div><div class="field-value">${student.grade}</div></div>
+      <div class="field"><div class="field-label">Section</div><div class="field-value">${student.classSection}</div></div>
+      <div class="field"><div class="field-label">Academic Year</div><div class="field-value">${student.academicYear}</div></div>
+      <div class="field"><div class="field-label">Parent Contact</div><div class="field-value">${student.parentEmail || "N/A"}</div></div>
+    </div>
+  </div>
+
+  ${actions.length > 0 ? `
+  <div class="section">
+    <div class="section-title">Actions Taken (${actions.length})</div>
+    ${actions.map((a) => `
+    <div class="timeline-item">
+      <div class="timeline-date">${formatDate(a.createdAt)} | ${a.actionType.replace(/_/g, " ")}</div>
+      <div>${a.notes}</div>
+      ${a.recommendations ? `<div style="color: #666; font-style: italic; margin-top: 4px;">Recommendation: ${a.recommendations}</div>` : ""}
+    </div>`).join("")}
+  </div>` : ""}
+
+  ${caseMeetings.length > 0 ? `
+  <div class="section">
+    <div class="section-title">Meetings (${caseMeetings.length})</div>
+    ${caseMeetings.map((m) => `
+    <div class="timeline-item">
+      <div class="timeline-date">${formatDate(m.meetingDate)} | ${m.location || "N/A"} | Status: ${m.status}</div>
+      ${m.agenda ? `<div>Agenda: ${m.agenda}</div>` : ""}
+      ${m.minutes ? `<div style="margin-top: 4px; background: #f9fafb; padding: 8px; border-radius: 4px;">Minutes: ${m.minutes}</div>` : ""}
+    </div>`).join("")}
+  </div>` : ""}
+
+  ${caseApprovals.length > 0 ? `
+  <div class="section">
+    <div class="section-title">Approvals (${caseApprovals.length})</div>
+    ${caseApprovals.map((a) => `
+    <div class="timeline-item">
+      <div class="timeline-date">${formatDate(a.createdAt)}</div>
+      <div><strong>Decision:</strong> ${a.decision}</div>
+      ${a.comments ? `<div>${a.comments}</div>` : ""}
+    </div>`).join("")}
+  </div>` : ""}
+
+  <div class="footer">
+    <p>This report was auto-generated by ${school.name} BehaviorTrack System.</p>
+    <p>Confidential - For authorized school personnel only.</p>
+  </div>
+</body>
+</html>`;
 }
