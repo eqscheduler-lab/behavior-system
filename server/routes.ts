@@ -846,10 +846,19 @@ export async function registerRoutes(
       const userId = getUserId(req);
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
       const id = parseInt(req.params.id);
-      const { email, firstName, lastName, role, department, staffId } = req.body;
+      const { username, email, firstName, lastName, role, department, staffId } = req.body;
       const staffProfile = await storage.updateStaffProfile(id, { role, department, staffId });
       if (!staffProfile) return res.status(404).json({ message: "Staff not found" });
-      await storage.updateUser(staffProfile.userId, { email, firstName, lastName });
+
+      if (username) {
+        const { authStorage } = await import("./replit_integrations/auth/storage");
+        const existingUser = await authStorage.getUserByUsername(username);
+        if (existingUser && existingUser.id !== staffProfile.userId) {
+          return res.status(400).json({ message: "Username already taken" });
+        }
+      }
+
+      await storage.updateUser(staffProfile.userId, { username, email, firstName, lastName });
       await storage.createAuditLog({ userId, schoolId: staffProfile.schoolId, action: "update_staff", entityType: "staff_profile", entityId: String(id), details: req.body });
       res.json(staffProfile);
     } catch (error) {

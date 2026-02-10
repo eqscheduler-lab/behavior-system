@@ -107,6 +107,7 @@ export default function AdminStaffPage() {
     mutationFn: async () => {
       if (!editStaff) return;
       await apiRequest("PATCH", `/api/admin/staff/${editStaff.id}`, {
+        username: form.username,
         email: form.email,
         firstName: form.firstName,
         lastName: form.lastName,
@@ -183,12 +184,10 @@ export default function AdminStaffPage() {
   function StaffForm({ isEdit }: { isEdit: boolean }) {
     return (
       <div className="space-y-4 pt-2">
-        {!isEdit && (
-          <div>
-            <label className="text-sm font-medium">Username</label>
-            <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
-          </div>
-        )}
+        <div>
+          <label className="text-sm font-medium">Username</label>
+          <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-sm font-medium">First Name</label>
