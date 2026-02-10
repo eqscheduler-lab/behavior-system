@@ -791,6 +791,14 @@ export async function registerRoutes(
 
       const { username, email, firstName, lastName, role, staffId, department } = req.body;
 
+      if (username) {
+        const { authStorage } = await import("./replit_integrations/auth/storage");
+        const existingUser = await authStorage.getUserByUsername(username);
+        if (existingUser) {
+          return res.status(400).json({ message: "Username already taken" });
+        }
+      }
+
       const bcrypt = await import("bcryptjs");
       const defaultPasswordHash = await bcrypt.hash("Staff123", 10);
       const user = await storage.upsertUser({
@@ -821,8 +829,11 @@ export async function registerRoutes(
       });
 
       res.status(201).json(newProfile);
-    } catch (error) {
+    } catch (error: any) {
       log(`Error adding staff: ${error}`, "error");
+      if (error?.message?.includes("users_username_unique") || error?.constraint === "users_username_unique") {
+        return res.status(400).json({ message: "Username already taken" });
+      }
       res.status(500).json({ message: "Internal server error" });
     }
   });

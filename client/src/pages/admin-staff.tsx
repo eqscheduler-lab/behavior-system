@@ -31,6 +31,7 @@ interface StaffWithUser {
   department: string | null;
   isActive: boolean;
   userId: string;
+  username: string;
   email: string | null;
   firstName: string | null;
   lastName: string | null;
@@ -58,6 +59,7 @@ export default function AdminStaffPage() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newRole, setNewRole] = useState("teacher");
   const [newStaffId, setNewStaffId] = useState("");
@@ -70,6 +72,7 @@ export default function AdminStaffPage() {
   const addStaffMutation = useMutation({
     mutationFn: async () => {
       await apiRequest("POST", "/api/admin/staff", {
+        username: newUsername,
         email: newEmail,
         role: newRole,
         staffId: newStaffId,
@@ -79,6 +82,7 @@ export default function AdminStaffPage() {
     onSuccess: () => {
       toast({ title: "Staff member added" });
       setShowAdd(false);
+      setNewUsername("");
       setNewEmail("");
       setNewRole("teacher");
       setNewStaffId("");
@@ -97,7 +101,8 @@ export default function AdminStaffPage() {
       (s.firstName?.toLowerCase() || "").includes(term) ||
       (s.lastName?.toLowerCase() || "").includes(term) ||
       (s.email?.toLowerCase() || "").includes(term) ||
-      s.staffId.toLowerCase().includes(term)
+      s.staffId.toLowerCase().includes(term) ||
+      s.username.toLowerCase().includes(term)
     );
   });
 
@@ -119,6 +124,16 @@ export default function AdminStaffPage() {
               <DialogTitle>Add Staff Member</DialogTitle>
             </DialogHeader>
             <div className="space-y-4 pt-2">
+              <div>
+                <label className="text-sm font-medium">Username</label>
+                <Input
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
+                  placeholder="jsmith"
+                  className="mt-1"
+                  data-testid="input-staff-username"
+                />
+              </div>
               <div>
                 <label className="text-sm font-medium">Email</label>
                 <Input
@@ -166,7 +181,7 @@ export default function AdminStaffPage() {
               </div>
               <Button
                 onClick={() => addStaffMutation.mutate()}
-                disabled={addStaffMutation.isPending || !newEmail || !newStaffId}
+                disabled={addStaffMutation.isPending || !newUsername || !newEmail || !newStaffId}
                 className="w-full"
                 data-testid="button-save-staff"
               >
@@ -213,7 +228,7 @@ export default function AdminStaffPage() {
                       {s.firstName} {s.lastName}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {s.email} · {s.staffId}
+                      <span className="font-medium" data-testid={`text-staff-username-${s.id}`}>@{s.username}</span> · {s.email} · {s.staffId}
                     </p>
                   </div>
                   <Badge className={`text-xs ${roleColors[s.role] || ""}`}>

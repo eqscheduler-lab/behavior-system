@@ -154,6 +154,7 @@ export class DatabaseStorage implements IStorage {
         department: staffProfiles.department,
         isActive: staffProfiles.isActive,
         userId: staffProfiles.userId,
+        username: users.username,
         email: users.email,
         firstName: users.firstName,
         lastName: users.lastName,
