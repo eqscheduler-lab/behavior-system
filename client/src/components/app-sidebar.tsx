@@ -84,13 +84,6 @@ function getNavItems(role: string) {
     icon: Search,
   });
 
-  if (role === "counselor") {
-    items.push({
-      title: "Meetings",
-      url: "/meetings",
-      icon: Calendar,
-    });
-  }
 
   if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator", "directorate"].includes(role)) {
     items.push({

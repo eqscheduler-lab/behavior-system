@@ -27,7 +27,7 @@ const statusColors: Record<string, string> = {
 const statusLabels: Record<string, string> = {
   open: "Open",
   counselor_review: "Counselor Review",
-  pending_academic_approval: "Pending Approval",
+  pending_academic_approval: "VP Operations Review",
   approved: "Approved",
   closed: "Closed",
 };
@@ -100,7 +100,7 @@ export default function CasesPage() {
             <SelectItem value="all">All Statuses</SelectItem>
             <SelectItem value="open">Open</SelectItem>
             <SelectItem value="counselor_review">Counselor Review</SelectItem>
-            <SelectItem value="pending_academic_approval">Pending Approval</SelectItem>
+            <SelectItem value="pending_academic_approval">VP Operations Review</SelectItem>
             <SelectItem value="approved">Approved</SelectItem>
             <SelectItem value="closed">Closed</SelectItem>
           </SelectContent>

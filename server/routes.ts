@@ -7,6 +7,7 @@ import { seedDatabase } from "./seed";
 import { db } from "./db";
 import { staffProfiles } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import QRCode from "qrcode";
 
 function generateTicketId(): string {
   const prefix = "BT";
@@ -333,6 +334,14 @@ export async function registerRoutes(
       const c = await storage.getCase(caseId);
       if (!c) return res.status(404).json({ message: "Case not found" });
 
+      const caseMeetings = await storage.getMeetingsByCase(caseId);
+      if (caseMeetings.length > 0) {
+        const allHaveMinutes = caseMeetings.every((m: any) => m.minutes && m.minutes.trim().length > 0);
+        if (!allHaveMinutes) {
+          return res.status(400).json({ message: "All meeting minutes must be recorded before submitting for VP Operations review" });
+        }
+      }
+
       await storage.updateCase(caseId, { status: "pending_academic_approval" });
 
       const profile = await storage.getStaffProfile(userId);
@@ -346,8 +355,8 @@ export async function registerRoutes(
             schoolId: c.schoolId,
             recipientId: r.userId,
             recipientEmail: r.email,
-            subject: `Case ${c.ticketId} requires approval`,
-            body: `Case "${c.title}" has been submitted for academic review.`,
+            subject: `Case ${c.ticketId} requires VP Operations review`,
+            body: `Case "${c.title}" has been submitted for VP Operations review by the counselor.`,
             type: "approval_required",
             relatedCaseId: caseId,
           });
@@ -357,12 +366,12 @@ export async function registerRoutes(
       await storage.createAuditLog({
         userId,
         schoolId: c.schoolId,
-        action: "submit_for_approval",
+        action: "submit_for_vp_review",
         entityType: "case",
         entityId: String(caseId),
       });
 
-      res.json({ message: "Submitted for approval" });
+      res.json({ message: "Submitted for VP Operations review" });
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }
@@ -471,7 +480,18 @@ export async function registerRoutes(
       const caseApprovals = await storage.getApprovals(caseId);
       const school = await storage.getSchool(c.schoolId);
 
-      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals);
+      const verificationData = JSON.stringify({
+        ticketId: c.ticketId,
+        school: school?.name,
+        student: `${student?.firstName} ${student?.lastName}`,
+        studentId: student?.studentId,
+        status: c.status,
+        createdAt: c.createdAt,
+        generatedAt: new Date().toISOString(),
+      });
+      const qrDataUrl = await QRCode.toDataURL(verificationData, { width: 120, margin: 1 });
+
+      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl);
 
       res.setHeader("Content-Type", "text/html");
       res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
@@ -1136,6 +1156,7 @@ function generatePDFReport(
   actions: any[],
   caseMeetings: any[],
   caseApprovals: any[],
+  qrDataUrl?: string,
 ): string {
   const formatDate = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A";
 
@@ -1187,7 +1208,7 @@ function generatePDFReport(
     <div class="section-title">Case Information</div>
     <div class="grid">
       <div class="field"><div class="field-label">Ticket ID</div><div class="field-value">${c.ticketId}</div></div>
-      <div class="field"><div class="field-label">Status</div><div class="field-value"><span class="badge badge-${c.status === "closed" ? "closed" : "open"}">${c.status.replace(/_/g, " ")}</span></div></div>
+      <div class="field"><div class="field-label">Status</div><div class="field-value"><span class="badge badge-${c.status === "closed" ? "closed" : "open"}">${c.status === "pending_academic_approval" ? "VP Operations Review" : c.status.replace(/_/g, " ")}</span></div></div>
       <div class="field"><div class="field-label">Type</div><div class="field-value">${c.caseType}</div></div>
       <div class="field"><div class="field-label">Severity</div><div class="field-value"><span class="badge badge-severity-${c.severity}">${c.severity}</span></div></div>
       <div class="field"><div class="field-label">Created</div><div class="field-value">${formatDate(c.createdAt)}</div></div>
@@ -1243,6 +1264,15 @@ function generatePDFReport(
   </div>` : ""}
 
   <div class="footer">
+    ${qrDataUrl ? `
+    <div style="display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 12px;">
+      <img src="${qrDataUrl}" alt="QR Verification Code" style="width: 100px; height: 100px;" />
+      <div style="text-align: left;">
+        <p style="font-weight: 600; color: #333; font-size: 12px;">Document Verification</p>
+        <p style="font-size: 10px;">Scan the QR code to verify the authenticity of this report.</p>
+        <p style="font-size: 10px;">Report ID: ${c.ticketId}</p>
+      </div>
+    </div>` : ""}
     <p>This report was auto-generated by ${school.name} BehaviorTrack System.</p>
     <p>Confidential - For authorized school personnel only.</p>
   </div>

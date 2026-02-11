@@ -25,7 +25,7 @@ const statusColors: Record<string, string> = {
 const statusLabels: Record<string, string> = {
   open: "Open",
   counselor_review: "Counselor Review",
-  pending_academic_approval: "Pending Approval",
+  pending_academic_approval: "VP Operations Review",
   approved: "Approved",
   closed: "Closed",
 };

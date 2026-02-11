@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -29,6 +30,9 @@ import {
   AlertTriangle,
   Plus,
   Download,
+  MessageSquare,
+  ClipboardCheck,
+  Send,
 } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
@@ -52,8 +56,8 @@ const statusColors: Record<string, string> = {
 
 const statusLabels: Record<string, string> = {
   open: "Open",
-  counselor_review: "In Review",
-  pending_academic_approval: "Pending Approval",
+  counselor_review: "Counselor Review",
+  pending_academic_approval: "VP Operations Review",
   approved: "Approved",
   closed: "Closed",
 };
@@ -75,6 +79,15 @@ export default function CaseDetail() {
   const [approvalComment, setApprovalComment] = useState("");
   const [showActionDialog, setShowActionDialog] = useState(false);
 
+  const [wantsMeeting, setWantsMeeting] = useState(false);
+  const [meetingDate, setMeetingDate] = useState("");
+  const [meetingLocation, setMeetingLocation] = useState("");
+  const [meetingAgenda, setMeetingAgenda] = useState("");
+  const [meetingParticipants, setMeetingParticipants] = useState("");
+
+  const [minutesText, setMinutesText] = useState("");
+  const [editingMinutesMeetingId, setEditingMinutesMeetingId] = useState<number | null>(null);
+
   const { data: profile } = useQuery<StaffProfile>({
     queryKey: ["/api/staff/me"],
     enabled: !!user,
@@ -93,17 +106,34 @@ export default function CaseDetail() {
 
   const addActionMutation = useMutation({
     mutationFn: async () => {
-      await apiRequest("POST", `/api/cases/${caseId}/actions`, {
+      const actionRes = await apiRequest("POST", `/api/cases/${caseId}/actions`, {
         notes: actionNotes,
         recommendations: actionRecs,
         actionType: "counselor_action",
       });
+
+      if (wantsMeeting && meetingDate) {
+        await apiRequest("POST", "/api/meetings", {
+          caseId: parseInt(caseId!),
+          meetingDate: new Date(meetingDate).toISOString(),
+          location: meetingLocation || null,
+          participants: meetingParticipants ? meetingParticipants.split(",").map((p) => p.trim()) : null,
+          agenda: meetingAgenda || null,
+        });
+      }
+
+      return actionRes;
     },
     onSuccess: () => {
-      toast({ title: "Action added successfully" });
+      toast({ title: wantsMeeting ? "Action added and meeting scheduled" : "Action added successfully" });
       setActionNotes("");
       setActionRecs("");
       setShowActionDialog(false);
+      setWantsMeeting(false);
+      setMeetingDate("");
+      setMeetingLocation("");
+      setMeetingAgenda("");
+      setMeetingParticipants("");
       queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId] });
     },
     onError: (error: Error) => {
@@ -121,7 +151,7 @@ export default function CaseDetail() {
       await apiRequest("POST", `/api/cases/${caseId}/submit-for-approval`);
     },
     onSuccess: () => {
-      toast({ title: "Case submitted for approval" });
+      toast({ title: "Case submitted for VP Operations review" });
       queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId] });
     },
     onError: (error: Error) => {
@@ -161,6 +191,24 @@ export default function CaseDetail() {
     },
   });
 
+  const saveMinutesMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingMinutesMeetingId) return;
+      await apiRequest("POST", `/api/meetings/${editingMinutesMeetingId}/minutes`, {
+        minutes: minutesText,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Meeting minutes saved" });
+      setMinutesText("");
+      setEditingMinutesMeetingId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -183,6 +231,11 @@ export default function CaseDetail() {
   const role = profile?.role || "teacher";
   const isCounselor = role === "counselor";
   const isManagement = ["principal", "vp_academic", "vp_operations", "super_admin"].includes(role);
+
+  const hasMeetings = meetings.length > 0;
+  const allMinutesRecorded = hasMeetings ? meetings.every((m) => m.minutes && m.minutes.trim().length > 0) : true;
+  const pendingMinutes = meetings.filter((m) => !m.minutes || m.minutes.trim().length === 0);
+  const canSubmitForReview = c.status === "counselor_review" && actions.length > 0 && allMinutesRecorded;
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -213,7 +266,7 @@ export default function CaseDetail() {
         </div>
         <Button variant="outline" size="sm" asChild>
           <a href={`/api/cases/${caseId}/report`} target="_blank" data-testid="button-download-report">
-            <Download className="mr-2 h-4 w-4" /> PDF Report
+            <Download className="mr-2 h-4 w-4" /> Report
           </a>
         </Button>
       </div>
@@ -247,12 +300,21 @@ export default function CaseDetail() {
                   </div>
                 )}
               </div>
+              {c.resolutionNotes && (
+                <>
+                  <Separator />
+                  <div>
+                    <span className="text-xs text-muted-foreground font-medium">Resolution Notes:</span>
+                    <p className="text-sm text-foreground mt-1">{c.resolutionNotes}</p>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-4 pb-3">
-              <CardTitle className="text-base">Actions & Timeline</CardTitle>
+              <CardTitle className="text-base">Counselor Actions & Timeline</CardTitle>
               {isCounselor && c.status !== "closed" && (
                 <Dialog open={showActionDialog} onOpenChange={setShowActionDialog}>
                   <DialogTrigger asChild>
@@ -260,7 +322,7 @@ export default function CaseDetail() {
                       <Plus className="mr-1 h-3 w-3" /> Add Action
                     </Button>
                   </DialogTrigger>
-                  <DialogContent>
+                  <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Add Counselor Action</DialogTitle>
                     </DialogHeader>
@@ -270,7 +332,7 @@ export default function CaseDetail() {
                         <Textarea
                           value={actionNotes}
                           onChange={(e) => setActionNotes(e.target.value)}
-                          placeholder="Describe actions taken..."
+                          placeholder="Describe actions taken with the student..."
                           className="mt-1 min-h-[100px] resize-none"
                           data-testid="textarea-action-notes"
                         />
@@ -280,17 +342,78 @@ export default function CaseDetail() {
                         <Textarea
                           value={actionRecs}
                           onChange={(e) => setActionRecs(e.target.value)}
-                          placeholder="Any recommendations..."
+                          placeholder="Any recommendations for follow-up..."
                           className="mt-1 resize-none"
                           data-testid="textarea-recommendations"
                         />
                       </div>
+
+                      <Separator />
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Schedule a Parent Meeting</p>
+                          <p className="text-xs text-muted-foreground">Optionally arrange a meeting with parent/student</p>
+                        </div>
+                        <Switch
+                          checked={wantsMeeting}
+                          onCheckedChange={setWantsMeeting}
+                          data-testid="switch-schedule-meeting"
+                        />
+                      </div>
+
+                      {wantsMeeting && (
+                        <div className="space-y-3 p-3 rounded-md border bg-muted/20">
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Meeting Date & Time</label>
+                            <Input
+                              type="datetime-local"
+                              value={meetingDate}
+                              onChange={(e) => setMeetingDate(e.target.value)}
+                              className="mt-1"
+                              data-testid="input-meeting-date"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Location</label>
+                            <Input
+                              value={meetingLocation}
+                              onChange={(e) => setMeetingLocation(e.target.value)}
+                              placeholder="e.g., School Office Room 2"
+                              className="mt-1"
+                              data-testid="input-meeting-location"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Participants</label>
+                            <Input
+                              value={meetingParticipants}
+                              onChange={(e) => setMeetingParticipants(e.target.value)}
+                              placeholder="Parent, Student, Coordinator (comma-separated)"
+                              className="mt-1"
+                              data-testid="input-meeting-participants"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Agenda</label>
+                            <Textarea
+                              value={meetingAgenda}
+                              onChange={(e) => setMeetingAgenda(e.target.value)}
+                              placeholder="Discussion topics..."
+                              className="mt-1 resize-none"
+                              data-testid="textarea-meeting-agenda"
+                            />
+                          </div>
+                        </div>
+                      )}
+
                       <Button
                         onClick={() => addActionMutation.mutate()}
-                        disabled={addActionMutation.isPending || !actionNotes.trim()}
+                        disabled={addActionMutation.isPending || !actionNotes.trim() || (wantsMeeting && !meetingDate)}
+                        className="w-full"
                         data-testid="button-submit-action"
                       >
-                        {addActionMutation.isPending ? "Saving..." : "Save Action"}
+                        {addActionMutation.isPending ? "Saving..." : wantsMeeting ? "Save Action & Schedule Meeting" : "Save Action"}
                       </Button>
                     </div>
                   </DialogContent>
@@ -331,28 +454,81 @@ export default function CaseDetail() {
           {meetings.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Meetings</CardTitle>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Calendar className="h-4 w-4" /> Meetings ({meetings.length})
+                </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="divide-y">
                   {meetings.map((m) => (
                     <div key={m.id} className="px-6 py-4">
-                      <div className="flex items-center gap-2 mb-2">
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
                         <Calendar className="h-4 w-4 text-chart-1" />
                         <span className="text-sm font-medium text-foreground">
                           {format(new Date(m.meetingDate), "MMM d, yyyy h:mm a")}
                         </span>
-                        <Badge variant="secondary" className="text-xs">{m.status}</Badge>
+                        <Badge variant="secondary" className="text-xs capitalize">{m.status}</Badge>
+                        {m.minutes ? (
+                          <Badge className="bg-chart-2/10 text-chart-2 text-xs">Minutes Recorded</Badge>
+                        ) : (
+                          <Badge className="bg-chart-5/10 text-chart-5 text-xs">Minutes Pending</Badge>
+                        )}
                       </div>
                       {m.location && (
-                        <p className="text-xs text-muted-foreground">Location: {m.location}</p>
+                        <p className="text-xs text-muted-foreground mb-1">Location: {m.location}</p>
                       )}
-                      {m.minutes && (
+                      {m.participants && m.participants.length > 0 && (
+                        <p className="text-xs text-muted-foreground mb-1">Participants: {m.participants.join(", ")}</p>
+                      )}
+                      {m.agenda && (
+                        <p className="text-xs text-muted-foreground mb-2">Agenda: {m.agenda}</p>
+                      )}
+                      {m.minutes ? (
                         <div className="mt-2 p-3 rounded-md bg-muted/30">
                           <p className="text-xs font-medium text-muted-foreground mb-1">Meeting Minutes:</p>
                           <p className="text-sm text-foreground">{m.minutes}</p>
                         </div>
-                      )}
+                      ) : isCounselor && c.status !== "closed" ? (
+                        <div className="mt-2">
+                          {editingMinutesMeetingId === m.id ? (
+                            <div className="space-y-2">
+                              <Textarea
+                                value={minutesText}
+                                onChange={(e) => setMinutesText(e.target.value)}
+                                placeholder="Record the meeting minutes here..."
+                                className="min-h-[80px] resize-none"
+                                data-testid={`textarea-minutes-${m.id}`}
+                              />
+                              <div className="flex gap-2">
+                                <Button
+                                  size="sm"
+                                  onClick={() => saveMinutesMutation.mutate()}
+                                  disabled={saveMinutesMutation.isPending || !minutesText.trim()}
+                                  data-testid={`button-save-minutes-${m.id}`}
+                                >
+                                  {saveMinutesMutation.isPending ? "Saving..." : "Save Minutes"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => { setEditingMinutesMeetingId(null); setMinutesText(""); }}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => { setEditingMinutesMeetingId(m.id); setMinutesText(m.minutes || ""); }}
+                              data-testid={`button-record-minutes-${m.id}`}
+                            >
+                              <MessageSquare className="mr-1 h-3 w-3" /> Record Minutes
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   ))}
                 </div>
@@ -363,7 +539,7 @@ export default function CaseDetail() {
           {caseApprovals.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Approvals</CardTitle>
+                <CardTitle className="text-base">VP Operations Decisions</CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="divide-y">
@@ -423,25 +599,95 @@ export default function CaseDetail() {
                 <span className="text-muted-foreground">Year: </span>
                 <span className="font-medium text-foreground">{student.academicYear}</span>
               </div>
+              {student.parentEmail && (
+                <div>
+                  <span className="text-muted-foreground">Parent Email: </span>
+                  <span className="font-medium text-foreground">{student.parentEmail}</span>
+                </div>
+              )}
+              {student.parentPhone && (
+                <div>
+                  <span className="text-muted-foreground">Parent Phone: </span>
+                  <span className="font-medium text-foreground">{student.parentPhone}</span>
+                </div>
+              )}
+              <Separator />
+              <Link href={`/student-history?id=${student.studentId}`}>
+                <Button variant="outline" size="sm" className="w-full mt-1" data-testid="button-view-portfolio">
+                  <User className="mr-1 h-3 w-3" /> View Student Portfolio
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <ClipboardCheck className="h-4 w-4" /> Workflow Status
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <div className={`h-2 w-2 rounded-full ${c.status !== "open" ? "bg-chart-2" : "bg-chart-3 animate-pulse"}`} />
+                  <span className={c.status === "open" ? "font-medium text-foreground" : "text-muted-foreground"}>Case Opened</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className={`h-2 w-2 rounded-full ${actions.length > 0 ? "bg-chart-2" : c.status === "counselor_review" ? "bg-chart-3 animate-pulse" : "bg-muted"}`} />
+                  <span className={c.status === "counselor_review" ? "font-medium text-foreground" : "text-muted-foreground"}>Counselor Action</span>
+                </div>
+                {hasMeetings && (
+                  <div className="flex items-center gap-2">
+                    <div className={`h-2 w-2 rounded-full ${allMinutesRecorded ? "bg-chart-2" : "bg-chart-5 animate-pulse"}`} />
+                    <span className={!allMinutesRecorded ? "font-medium text-foreground" : "text-muted-foreground"}>
+                      Meeting Minutes {allMinutesRecorded ? "Recorded" : `(${pendingMinutes.length} pending)`}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center gap-2">
+                  <div className={`h-2 w-2 rounded-full ${c.status === "approved" || c.status === "closed" ? "bg-chart-2" : c.status === "pending_academic_approval" ? "bg-chart-3 animate-pulse" : "bg-muted"}`} />
+                  <span className={c.status === "pending_academic_approval" ? "font-medium text-foreground" : "text-muted-foreground"}>VP Operations Review</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className={`h-2 w-2 rounded-full ${c.status === "closed" ? "bg-chart-2" : "bg-muted"}`} />
+                  <span className={c.status === "closed" ? "font-medium text-foreground" : "text-muted-foreground"}>Case Closed</span>
+                </div>
+              </div>
             </CardContent>
           </Card>
 
           {isCounselor && c.status === "counselor_review" && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Submit for Approval</CardTitle>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Send className="h-4 w-4" /> Submit for Review
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground mb-3">
-                  Submit this case for academic review after completing your actions.
+              <CardContent className="space-y-3">
+                {!canSubmitForReview && (
+                  <div className="text-xs space-y-1">
+                    {actions.length === 0 && (
+                      <p className="text-chart-5 flex items-center gap-1">
+                        <AlertTriangle className="h-3 w-3" /> Add at least one counselor action
+                      </p>
+                    )}
+                    {hasMeetings && !allMinutesRecorded && (
+                      <p className="text-chart-5 flex items-center gap-1">
+                        <AlertTriangle className="h-3 w-3" /> Record all meeting minutes ({pendingMinutes.length} pending)
+                      </p>
+                    )}
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Forward this case to VP Operations for final review and closure approval.
                 </p>
                 <Button
                   onClick={() => submitForApprovalMutation.mutate()}
-                  disabled={submitForApprovalMutation.isPending}
+                  disabled={submitForApprovalMutation.isPending || !canSubmitForReview}
                   className="w-full"
                   data-testid="button-submit-approval"
                 >
-                  Submit for Academic Review
+                  {submitForApprovalMutation.isPending ? "Submitting..." : "Submit to VP Operations"}
                 </Button>
               </CardContent>
             </Card>
@@ -450,45 +696,59 @@ export default function CaseDetail() {
           {isManagement && (c.status === "pending_academic_approval" || c.status === "approved") && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Review & Decide</CardTitle>
+                <CardTitle className="text-base">VP Operations Decision</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Textarea
-                  value={approvalComment}
-                  onChange={(e) => setApprovalComment(e.target.value)}
-                  placeholder="Add comments..."
-                  className="resize-none"
-                />
-                <div className="flex gap-2">
-                  <Button
-                    onClick={() => approveMutation.mutate("approved")}
-                    disabled={approveMutation.isPending}
-                    className="flex-1"
-                    data-testid="button-approve"
-                  >
-                    <CheckCircle className="mr-1 h-3 w-3" /> Approve
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => approveMutation.mutate("rejected")}
-                    disabled={approveMutation.isPending}
-                    className="flex-1"
-                    data-testid="button-reject"
-                  >
-                    <XCircle className="mr-1 h-3 w-3" /> Reject
-                  </Button>
-                </div>
+                {c.status === "pending_academic_approval" && (
+                  <>
+                    <div className="text-xs space-y-1 text-muted-foreground">
+                      <p>Actions: {actions.length} recorded</p>
+                      <p>Meetings: {meetings.length > 0 ? `${meetings.length} (${allMinutesRecorded ? "all minutes recorded" : "pending minutes"})` : "None"}</p>
+                    </div>
+                    <Textarea
+                      value={approvalComment}
+                      onChange={(e) => setApprovalComment(e.target.value)}
+                      placeholder="Add review comments..."
+                      className="resize-none"
+                      data-testid="textarea-approval-comment"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => approveMutation.mutate("approved")}
+                        disabled={approveMutation.isPending}
+                        className="flex-1"
+                        data-testid="button-approve"
+                      >
+                        <CheckCircle className="mr-1 h-3 w-3" /> Approve
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => approveMutation.mutate("rejected")}
+                        disabled={approveMutation.isPending}
+                        className="flex-1"
+                        data-testid="button-reject"
+                      >
+                        <XCircle className="mr-1 h-3 w-3" /> Reject
+                      </Button>
+                    </div>
+                  </>
+                )}
                 {c.status === "approved" && (
                   <>
-                    <Separator />
+                    <Textarea
+                      value={approvalComment}
+                      onChange={(e) => setApprovalComment(e.target.value)}
+                      placeholder="Final resolution notes..."
+                      className="resize-none"
+                      data-testid="textarea-resolution-notes"
+                    />
                     <Button
-                      variant="outline"
                       onClick={() => closeMutation.mutate()}
                       disabled={closeMutation.isPending}
                       className="w-full"
                       data-testid="button-close-case"
                     >
-                      Close Case
+                      <CheckCircle className="mr-1 h-3 w-3" /> Close Case
                     </Button>
                   </>
                 )}
