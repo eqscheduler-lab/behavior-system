@@ -180,61 +180,59 @@ export default function AdminStaffPage() {
     );
   });
 
-  function StaffForm({ isEdit }: { isEdit: boolean }) {
-    return (
-      <div className="space-y-4 pt-2">
-        <div>
-          <label className="text-sm font-medium">Username</label>
-          <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-sm font-medium">First Name</label>
-            <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-staff-first-name" />
-          </div>
-          <div>
-            <label className="text-sm font-medium">Last Name</label>
-            <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Smith" className="mt-1" data-testid="input-staff-last-name" />
-          </div>
-        </div>
-        <div>
-          <label className="text-sm font-medium">Email</label>
-          <Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="staff@school.com" className="mt-1" data-testid="input-staff-email" />
-        </div>
-        <div>
-          <label className="text-sm font-medium">Staff ID</label>
-          <Input value={form.staffId} onChange={(e) => setForm((f) => ({ ...f, staffId: e.target.value }))} placeholder="STF-001" className="mt-1" data-testid="input-staff-id" />
-        </div>
-        <div>
-          <label className="text-sm font-medium">Role</label>
-          <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
-            <SelectTrigger className="mt-1" data-testid="select-staff-role"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="teacher">Teacher</SelectItem>
-              <SelectItem value="counselor">Counselor</SelectItem>
-              <SelectItem value="school_coordinator">School Coordinator</SelectItem>
-              <SelectItem value="vp_academic">VP Academic</SelectItem>
-              <SelectItem value="vp_operations">VP Operations</SelectItem>
-              <SelectItem value="principal">Principal</SelectItem>
-              <SelectItem value="super_admin">Super Admin</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="text-sm font-medium">Department</label>
-          <Input value={form.department} onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))} placeholder="Science" className="mt-1" />
-        </div>
-        <Button
-          onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-          disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId))}
-          className="w-full"
-          data-testid="button-save-staff"
-        >
-          {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Staff Member"}
-        </Button>
+  const renderStaffForm = (isEdit: boolean) => (
+    <div className="space-y-4 pt-2">
+      <div>
+        <label className="text-sm font-medium">Username</label>
+        <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
       </div>
-    );
-  }
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-sm font-medium">First Name</label>
+          <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-staff-first-name" />
+        </div>
+        <div>
+          <label className="text-sm font-medium">Last Name</label>
+          <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Smith" className="mt-1" data-testid="input-staff-last-name" />
+        </div>
+      </div>
+      <div>
+        <label className="text-sm font-medium">Email</label>
+        <Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="staff@school.com" className="mt-1" data-testid="input-staff-email" />
+      </div>
+      <div>
+        <label className="text-sm font-medium">Staff ID</label>
+        <Input value={form.staffId} onChange={(e) => setForm((f) => ({ ...f, staffId: e.target.value }))} placeholder="STF-001" className="mt-1" data-testid="input-staff-id" />
+      </div>
+      <div>
+        <label className="text-sm font-medium">Role</label>
+        <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
+          <SelectTrigger className="mt-1" data-testid="select-staff-role"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="teacher">Teacher</SelectItem>
+            <SelectItem value="counselor">Counselor</SelectItem>
+            <SelectItem value="school_coordinator">School Coordinator</SelectItem>
+            <SelectItem value="vp_academic">VP Academic</SelectItem>
+            <SelectItem value="vp_operations">VP Operations</SelectItem>
+            <SelectItem value="principal">Principal</SelectItem>
+            <SelectItem value="super_admin">Super Admin</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <label className="text-sm font-medium">Department</label>
+        <Input value={form.department} onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))} placeholder="Science" className="mt-1" />
+      </div>
+      <Button
+        onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId))}
+        className="w-full"
+        data-testid="button-save-staff"
+      >
+        {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Staff Member"}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="p-6 space-y-6">
@@ -249,7 +247,7 @@ export default function AdminStaffPage() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Add Staff Member</DialogTitle></DialogHeader>
-            <StaffForm isEdit={false} />
+            {renderStaffForm(false)}
           </DialogContent>
         </Dialog>
       </div>
@@ -323,7 +321,7 @@ export default function AdminStaffPage() {
       <Dialog open={!!editStaff} onOpenChange={(o) => { if (!o) { setEditStaff(null); setForm(emptyForm); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit Staff Member</DialogTitle></DialogHeader>
-          <StaffForm isEdit={true} />
+          {renderStaffForm(true)}
         </DialogContent>
       </Dialog>
 

@@ -146,27 +146,25 @@ export default function AdminSchoolsPage() {
     setSettingsSections(settingsSections.filter((x) => x !== s));
   };
 
-  function SchoolForm({ isEdit }: { isEdit: boolean }) {
-    return (
-      <div className="space-y-4 pt-2">
-        <div>
-          <label className="text-sm font-medium">School Name</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Springfield High School" className="mt-1" data-testid="input-school-name" />
-        </div>
-        <div>
-          <label className="text-sm font-medium">Location</label>
-          <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="123 Education Blvd" className="mt-1" data-testid="input-school-location" />
-        </div>
-        <Button
-          onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-          disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !name}
-          className="w-full" data-testid="button-save-school"
-        >
-          {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add School"}
-        </Button>
+  const renderSchoolForm = (isEdit: boolean) => (
+    <div className="space-y-4 pt-2">
+      <div>
+        <label className="text-sm font-medium">School Name</label>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Springfield High School" className="mt-1" data-testid="input-school-name" />
       </div>
-    );
-  }
+      <div>
+        <label className="text-sm font-medium">Location</label>
+        <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="123 Education Blvd" className="mt-1" data-testid="input-school-location" />
+      </div>
+      <Button
+        onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !name}
+        className="w-full" data-testid="button-save-school"
+      >
+        {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add School"}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="p-6 space-y-6">
@@ -181,7 +179,7 @@ export default function AdminSchoolsPage() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Add School</DialogTitle></DialogHeader>
-            <SchoolForm isEdit={false} />
+            {renderSchoolForm(false)}
           </DialogContent>
         </Dialog>
       </div>
@@ -258,7 +256,7 @@ export default function AdminSchoolsPage() {
       <Dialog open={!!editSchool} onOpenChange={(o) => { if (!o) { setEditSchool(null); setName(""); setLocation(""); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit School</DialogTitle></DialogHeader>
-          <SchoolForm isEdit={true} />
+          {renderSchoolForm(true)}
         </DialogContent>
       </Dialog>
 

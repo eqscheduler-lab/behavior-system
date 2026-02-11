@@ -189,83 +189,81 @@ export default function AdminStudentsPage() {
     return filtered.filter((s) => s.grade === grade && s.classSection === section);
   }, [filtered, selectedClass]);
 
-  function StudentForm({ isEdit }: { isEdit: boolean }) {
-    return (
-      <div className="space-y-3 pt-2">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-sm font-medium">Student ID</label>
-            <Input value={form.studentId} onChange={(e) => setForm((f) => ({ ...f, studentId: e.target.value }))} placeholder="STU-001" className="mt-1" disabled={isEdit} data-testid="input-new-student-id" />
-          </div>
-          <div>
-            <label className="text-sm font-medium">Grade</label>
-            {gradeOptions.length > 0 ? (
-              <Select value={form.grade} onValueChange={(v) => setForm((f) => ({ ...f, grade: v }))}>
-                <SelectTrigger className="mt-1" data-testid="select-student-grade">
-                  <SelectValue placeholder="Select grade" />
-                </SelectTrigger>
-                <SelectContent>
-                  {gradeOptions.map((g) => (
-                    <SelectItem key={g} value={g} data-testid={`option-grade-${g}`}>Grade {g}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <Input value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))} placeholder="10" className="mt-1" />
-            )}
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-sm font-medium">First Name</label>
-            <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-student-first-name" />
-          </div>
-          <div>
-            <label className="text-sm font-medium">Last Name</label>
-            <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Doe" className="mt-1" data-testid="input-student-last-name" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-sm font-medium">Class / Section</label>
-            {sectionOptions.length > 0 ? (
-              <Select value={form.classSection} onValueChange={(v) => setForm((f) => ({ ...f, classSection: v }))}>
-                <SelectTrigger className="mt-1" data-testid="select-student-section">
-                  <SelectValue placeholder="Select section" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sectionOptions.map((s) => (
-                    <SelectItem key={s} value={s} data-testid={`option-section-${s}`}>Section {s}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <Input value={form.classSection} onChange={(e) => setForm((f) => ({ ...f, classSection: e.target.value }))} placeholder="A" className="mt-1" />
-            )}
-          </div>
-          <div>
-            <label className="text-sm font-medium">Academic Year</label>
-            <Input value={form.academicYear} onChange={(e) => setForm((f) => ({ ...f, academicYear: e.target.value }))} className="mt-1" />
-          </div>
+  const renderStudentForm = (isEdit: boolean) => (
+    <div className="space-y-3 pt-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-sm font-medium">Student ID</label>
+          <Input value={form.studentId} onChange={(e) => setForm((f) => ({ ...f, studentId: e.target.value }))} placeholder="STU-001" className="mt-1" disabled={isEdit} data-testid="input-new-student-id" />
         </div>
         <div>
-          <label className="text-sm font-medium">Parent Email</label>
-          <Input value={form.parentEmail} onChange={(e) => setForm((f) => ({ ...f, parentEmail: e.target.value }))} placeholder="parent@email.com" className="mt-1" />
+          <label className="text-sm font-medium">Grade</label>
+          {gradeOptions.length > 0 ? (
+            <Select value={form.grade} onValueChange={(v) => setForm((f) => ({ ...f, grade: v }))}>
+              <SelectTrigger className="mt-1" data-testid="select-student-grade">
+                <SelectValue placeholder="Select grade" />
+              </SelectTrigger>
+              <SelectContent>
+                {gradeOptions.map((g) => (
+                  <SelectItem key={g} value={g} data-testid={`option-grade-${g}`}>Grade {g}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))} placeholder="10" className="mt-1" />
+          )}
         </div>
-        <div>
-          <label className="text-sm font-medium">Parent Phone</label>
-          <Input value={form.parentPhone} onChange={(e) => setForm((f) => ({ ...f, parentPhone: e.target.value }))} placeholder="+1234567890" className="mt-1" />
-        </div>
-        <Button
-          onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-          disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.firstName || !form.lastName || !form.grade || !form.classSection || (!isEdit && !form.studentId)}
-          className="w-full" data-testid="button-save-student"
-        >
-          {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Student"}
-        </Button>
       </div>
-    );
-  }
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-sm font-medium">First Name</label>
+          <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-student-first-name" />
+        </div>
+        <div>
+          <label className="text-sm font-medium">Last Name</label>
+          <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Doe" className="mt-1" data-testid="input-student-last-name" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-sm font-medium">Class / Section</label>
+          {sectionOptions.length > 0 ? (
+            <Select value={form.classSection} onValueChange={(v) => setForm((f) => ({ ...f, classSection: v }))}>
+              <SelectTrigger className="mt-1" data-testid="select-student-section">
+                <SelectValue placeholder="Select section" />
+              </SelectTrigger>
+              <SelectContent>
+                {sectionOptions.map((s) => (
+                  <SelectItem key={s} value={s} data-testid={`option-section-${s}`}>Section {s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <Input value={form.classSection} onChange={(e) => setForm((f) => ({ ...f, classSection: e.target.value }))} placeholder="A" className="mt-1" />
+          )}
+        </div>
+        <div>
+          <label className="text-sm font-medium">Academic Year</label>
+          <Input value={form.academicYear} onChange={(e) => setForm((f) => ({ ...f, academicYear: e.target.value }))} className="mt-1" />
+        </div>
+      </div>
+      <div>
+        <label className="text-sm font-medium">Parent Email</label>
+        <Input value={form.parentEmail} onChange={(e) => setForm((f) => ({ ...f, parentEmail: e.target.value }))} placeholder="parent@email.com" className="mt-1" />
+      </div>
+      <div>
+        <label className="text-sm font-medium">Parent Phone</label>
+        <Input value={form.parentPhone} onChange={(e) => setForm((f) => ({ ...f, parentPhone: e.target.value }))} placeholder="+1234567890" className="mt-1" />
+      </div>
+      <Button
+        onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.firstName || !form.lastName || !form.grade || !form.classSection || (!isEdit && !form.studentId)}
+        className="w-full" data-testid="button-save-student"
+      >
+        {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Student"}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="p-6 space-y-6">
@@ -280,7 +278,7 @@ export default function AdminStudentsPage() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Add Student</DialogTitle></DialogHeader>
-            <StudentForm isEdit={false} />
+            {renderStudentForm(false)}
           </DialogContent>
         </Dialog>
       </div>
@@ -354,7 +352,7 @@ export default function AdminStudentsPage() {
       <Dialog open={!!editStudent} onOpenChange={(o) => { if (!o) { setEditStudent(null); setForm(emptyForm); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>Edit Student</DialogTitle></DialogHeader>
-          <StudentForm isEdit={true} />
+          {renderStudentForm(true)}
         </DialogContent>
       </Dialog>
 
