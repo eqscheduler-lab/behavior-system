@@ -37,7 +37,11 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 - Directorate role has system-wide access with per-school and overall analytics
 
 ## Case Workflow
-Open -> Counselor Review -> Pending Academic Approval -> Approved -> Closed
+Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Review -> Approved -> Closed
+- Counselors can optionally schedule parent meetings when adding actions
+- Meeting minutes must be recorded before submitting for VP Operations review
+- VP Operations reviews counselor actions, meeting info, and minutes before approving/rejecting
+- PDF reports include QR code for document verification
 
 ## API Endpoints
 - POST /api/auth/login, POST /api/auth/logout, GET /api/auth/user, POST /api/auth/change-password
