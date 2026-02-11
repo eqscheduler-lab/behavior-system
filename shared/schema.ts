@@ -57,6 +57,8 @@ export const schools = pgTable("schools", {
   location: text("location"),
   logoUrl: text("logo_url"),
   defaultLanguage: varchar("default_language", { length: 10 }).default("en"),
+  grades: text("grades").array().default(sql`ARRAY[]::text[]`),
+  classSections: text("class_sections").array().default(sql`ARRAY[]::text[]`),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

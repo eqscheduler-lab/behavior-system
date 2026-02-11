@@ -1,10 +1,12 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Plus, School, MapPin, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { Plus, School, MapPin, MoreVertical, Pencil, Trash2, Settings, X, GraduationCap, BookOpen } from "lucide-react";
 import { useState } from "react";
 import type { School as SchoolType } from "@shared/schema";
 
@@ -37,8 +39,14 @@ export default function AdminSchoolsPage() {
   const [showAdd, setShowAdd] = useState(false);
   const [editSchool, setEditSchool] = useState<SchoolType | null>(null);
   const [deleteSchool, setDeleteSchool] = useState<SchoolType | null>(null);
+  const [settingsSchool, setSettingsSchool] = useState<SchoolType | null>(null);
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
+
+  const [settingsGrades, setSettingsGrades] = useState<string[]>([]);
+  const [settingsSections, setSettingsSections] = useState<string[]>([]);
+  const [newGrade, setNewGrade] = useState("");
+  const [newSection, setNewSection] = useState("");
 
   const { data: schools, isLoading } = useQuery<SchoolType[]>({
     queryKey: ["/api/admin/schools"],
@@ -75,9 +83,28 @@ export default function AdminSchoolsPage() {
       await apiRequest("DELETE", `/api/admin/schools/${deleteSchool.id}`);
     },
     onSuccess: () => {
-      toast({ title: "School deleted" });
+      toast({ title: "School and all associated data deleted" });
       setDeleteSchool(null);
       queryClient.invalidateQueries({ queryKey: ["/api/admin/schools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/students"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/staff"] });
+    },
+    onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
+  });
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: async () => {
+      if (!settingsSchool) return;
+      await apiRequest("PUT", `/api/admin/schools/${settingsSchool.id}/settings`, {
+        grades: settingsGrades,
+        classSections: settingsSections,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "School settings saved" });
+      setSettingsSchool(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/schools"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/school/settings"] });
     },
     onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
   });
@@ -86,6 +113,38 @@ export default function AdminSchoolsPage() {
     setName(s.name);
     setLocation(s.location || "");
     setEditSchool(s);
+  };
+
+  const openSettings = (s: SchoolType) => {
+    setSettingsGrades(s.grades || []);
+    setSettingsSections(s.classSections || []);
+    setNewGrade("");
+    setNewSection("");
+    setSettingsSchool(s);
+  };
+
+  const addGrade = () => {
+    const val = newGrade.trim();
+    if (val && !settingsGrades.includes(val)) {
+      setSettingsGrades([...settingsGrades, val]);
+      setNewGrade("");
+    }
+  };
+
+  const removeGrade = (g: string) => {
+    setSettingsGrades(settingsGrades.filter((x) => x !== g));
+  };
+
+  const addSection = () => {
+    const val = newSection.trim();
+    if (val && !settingsSections.includes(val)) {
+      setSettingsSections([...settingsSections, val]);
+      setNewSection("");
+    }
+  };
+
+  const removeSection = (s: string) => {
+    setSettingsSections(settingsSections.filter((x) => x !== s));
   };
 
   function SchoolForm({ isEdit }: { isEdit: boolean }) {
@@ -115,7 +174,7 @@ export default function AdminSchoolsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">School Management</h1>
-          <p className="text-sm text-muted-foreground">Manage schools and multi-tenant setup</p>
+          <p className="text-sm text-muted-foreground">Manage schools, grades, and class sections</p>
         </div>
         <Dialog open={showAdd} onOpenChange={(o) => { setShowAdd(o); if (!o) { setName(""); setLocation(""); } }}>
           <DialogTrigger asChild>
@@ -167,6 +226,9 @@ export default function AdminSchoolsPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => openSettings(s)} data-testid={`button-settings-school-${s.id}`}>
+                        <Settings className="mr-2 h-4 w-4" /> Grade & Section Settings
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => openEdit(s)} data-testid={`button-edit-school-${s.id}`}>
                         <Pencil className="mr-2 h-4 w-4" /> Edit
                       </DropdownMenuItem>
@@ -175,6 +237,18 @@ export default function AdminSchoolsPage() {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1">
+                  {(s.grades || []).length > 0 && (
+                    <Badge variant="secondary" className="text-xs">
+                      <GraduationCap className="mr-1 h-3 w-3" /> {(s.grades || []).length} grades
+                    </Badge>
+                  )}
+                  {(s.classSections || []).length > 0 && (
+                    <Badge variant="secondary" className="text-xs">
+                      <BookOpen className="mr-1 h-3 w-3" /> {(s.classSections || []).length} sections
+                    </Badge>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -189,18 +263,120 @@ export default function AdminSchoolsPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!settingsSchool} onOpenChange={(o) => { if (!o) setSettingsSchool(null); }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Grade & Section Settings - {settingsSchool?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 pt-2">
+            <div>
+              <div className="flex items-center justify-between gap-4 mb-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Grades</p>
+                  <p className="text-xs text-muted-foreground">Define available grade levels for this school</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mb-3 min-h-[32px]">
+                {settingsGrades.map((g) => (
+                  <Badge key={g} variant="secondary" className="gap-1 pr-1" data-testid={`badge-grade-${g}`}>
+                    Grade {g}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-4 w-4 p-0 no-default-hover-elevate"
+                      onClick={() => removeGrade(g)}
+                      data-testid={`button-remove-grade-${g}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </Badge>
+                ))}
+                {settingsGrades.length === 0 && (
+                  <span className="text-xs text-muted-foreground">No grades configured</span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  value={newGrade}
+                  onChange={(e) => setNewGrade(e.target.value)}
+                  placeholder="e.g., 10 or KG"
+                  className="flex-1"
+                  data-testid="input-new-grade"
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGrade(); } }}
+                />
+                <Button size="sm" onClick={addGrade} disabled={!newGrade.trim()} data-testid="button-add-grade">
+                  <Plus className="mr-1 h-3 w-3" /> Add
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div>
+              <div className="flex items-center justify-between gap-4 mb-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Class Sections</p>
+                  <p className="text-xs text-muted-foreground">Define available class sections for this school</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mb-3 min-h-[32px]">
+                {settingsSections.map((s) => (
+                  <Badge key={s} variant="secondary" className="gap-1 pr-1" data-testid={`badge-section-${s}`}>
+                    Section {s}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-4 w-4 p-0 no-default-hover-elevate"
+                      onClick={() => removeSection(s)}
+                      data-testid={`button-remove-section-${s}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </Badge>
+                ))}
+                {settingsSections.length === 0 && (
+                  <span className="text-xs text-muted-foreground">No sections configured</span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Input
+                  value={newSection}
+                  onChange={(e) => setNewSection(e.target.value)}
+                  placeholder="e.g., A, B, C"
+                  className="flex-1"
+                  data-testid="input-new-section"
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSection(); } }}
+                />
+                <Button size="sm" onClick={addSection} disabled={!newSection.trim()} data-testid="button-add-section">
+                  <Plus className="mr-1 h-3 w-3" /> Add
+                </Button>
+              </div>
+            </div>
+
+            <Button
+              onClick={() => saveSettingsMutation.mutate()}
+              disabled={saveSettingsMutation.isPending}
+              className="w-full"
+              data-testid="button-save-settings"
+            >
+              {saveSettingsMutation.isPending ? "Saving..." : "Save Settings"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog open={!!deleteSchool} onOpenChange={(o) => { if (!o) setDeleteSchool(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete School</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete "{deleteSchool?.name}"? This will remove the school and may affect associated staff and students. This cannot be undone.
+              Are you sure you want to delete "{deleteSchool?.name}"? This will permanently remove the school and all associated data including students, staff, cases, meetings, and notifications. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => deleteMutation.mutate()} data-testid="button-confirm-delete-school">
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+              {deleteMutation.isPending ? "Deleting..." : "Delete School"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

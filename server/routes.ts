@@ -1094,11 +1094,51 @@ export async function registerRoutes(
       const userId = getUserId(req);
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
       const id = parseInt(req.params.id);
-      await storage.deleteSchool(id);
+      await storage.deleteSchoolCascade(id);
       await storage.createAuditLog({ userId, action: "delete_school", entityType: "school", entityId: String(id), details: {} });
       res.json({ message: "School deleted" });
     } catch (error) {
       log(`Error deleting school: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/schools/:id/settings", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const school = await storage.getSchool(id);
+      if (!school) return res.status(404).json({ message: "School not found" });
+      res.json({ grades: school.grades || [], classSections: school.classSections || [] });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.put("/api/admin/schools/:id/settings", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const id = parseInt(req.params.id);
+      const { grades, classSections } = req.body;
+      const updated = await storage.updateSchool(id, { grades: grades || [], classSections: classSections || [] });
+      if (!updated) return res.status(404).json({ message: "School not found" });
+      await storage.createAuditLog({ userId, action: "update_school_settings", entityType: "school", entityId: String(id), details: { grades, classSections } });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/school/settings", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || !profile.schoolId) return res.status(404).json({ message: "Profile not found" });
+      const school = await storage.getSchool(profile.schoolId);
+      if (!school) return res.status(404).json({ message: "School not found" });
+      res.json({ grades: school.grades || [], classSections: school.classSections || [] });
+    } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }
   });

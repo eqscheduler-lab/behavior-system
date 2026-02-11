@@ -30,6 +30,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Plus, Search, GraduationCap, Users, BookOpen, MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { useState, useMemo } from "react";
 import type { Student } from "@shared/schema";
@@ -102,6 +109,13 @@ export default function AdminStudentsPage() {
   const { data: students, isLoading } = useQuery<Student[]>({
     queryKey: ["/api/admin/students"],
   });
+
+  const { data: schoolSettings } = useQuery<{ grades: string[]; classSections: string[] }>({
+    queryKey: ["/api/school/settings"],
+  });
+
+  const gradeOptions = schoolSettings?.grades || [];
+  const sectionOptions = schoolSettings?.classSections || [];
 
   const addMutation = useMutation({
     mutationFn: async () => { await apiRequest("POST", "/api/admin/students", form); },
@@ -186,7 +200,20 @@ export default function AdminStudentsPage() {
           </div>
           <div>
             <label className="text-sm font-medium">Grade</label>
-            <Input value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))} placeholder="10" className="mt-1" />
+            {gradeOptions.length > 0 ? (
+              <Select value={form.grade} onValueChange={(v) => setForm((f) => ({ ...f, grade: v }))}>
+                <SelectTrigger className="mt-1" data-testid="select-student-grade">
+                  <SelectValue placeholder="Select grade" />
+                </SelectTrigger>
+                <SelectContent>
+                  {gradeOptions.map((g) => (
+                    <SelectItem key={g} value={g} data-testid={`option-grade-${g}`}>Grade {g}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input value={form.grade} onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value }))} placeholder="10" className="mt-1" />
+            )}
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -202,7 +229,20 @@ export default function AdminStudentsPage() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-sm font-medium">Class / Section</label>
-            <Input value={form.classSection} onChange={(e) => setForm((f) => ({ ...f, classSection: e.target.value }))} placeholder="A" className="mt-1" />
+            {sectionOptions.length > 0 ? (
+              <Select value={form.classSection} onValueChange={(v) => setForm((f) => ({ ...f, classSection: v }))}>
+                <SelectTrigger className="mt-1" data-testid="select-student-section">
+                  <SelectValue placeholder="Select section" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sectionOptions.map((s) => (
+                    <SelectItem key={s} value={s} data-testid={`option-section-${s}`}>Section {s}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input value={form.classSection} onChange={(e) => setForm((f) => ({ ...f, classSection: e.target.value }))} placeholder="A" className="mt-1" />
+            )}
           </div>
           <div>
             <label className="text-sm font-medium">Academic Year</label>

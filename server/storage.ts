@@ -60,6 +60,7 @@ export interface IStorage {
   deleteStaffProfile(id: number): Promise<void>;
   deleteUser(id: string): Promise<void>;
   deleteSchool(id: number): Promise<void>;
+  deleteSchoolCascade(id: number): Promise<void>;
   updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined>;
 
   getCases(schoolId: number): Promise<Case[]>;
@@ -223,6 +224,27 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteSchool(id: number): Promise<void> {
+    await db.delete(schools).where(eq(schools.id, id));
+  }
+
+  async deleteSchoolCascade(id: number): Promise<void> {
+    const schoolCases = await db.select().from(cases).where(eq(cases.schoolId, id));
+    for (const c of schoolCases) {
+      await db.delete(caseActions).where(eq(caseActions.caseId, c.id));
+      await db.delete(meetings).where(eq(meetings.caseId, c.id));
+      await db.delete(approvals).where(eq(approvals.caseId, c.id));
+    }
+    await db.delete(cases).where(eq(cases.schoolId, id));
+    await db.delete(notifications).where(eq(notifications.schoolId, id));
+    await db.delete(auditLogs).where(eq(auditLogs.schoolId, id));
+    await db.delete(escalationRules).where(eq(escalationRules.schoolId, id));
+    await db.delete(students).where(eq(students.schoolId, id));
+    const schoolStaff = await db.select().from(staffProfiles).where(eq(staffProfiles.schoolId, id));
+    for (const s of schoolStaff) {
+      await db.delete(auditLogs).where(eq(auditLogs.userId, s.userId));
+      await db.delete(staffProfiles).where(eq(staffProfiles.id, s.id));
+      await db.delete(users).where(eq(users.id, s.userId));
+    }
     await db.delete(schools).where(eq(schools.id, id));
   }
 

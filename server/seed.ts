@@ -18,6 +18,8 @@ export async function seedDatabase() {
     .values({
       name: "Greenfield International Academy",
       location: "1200 Education Avenue, Suite 300",
+      grades: ["1","2","3","4","5","6","7","8","9","10","11","12"],
+      classSections: ["A","B","C","D","E"],
     })
     .returning();
 
@@ -26,6 +28,8 @@ export async function seedDatabase() {
     .values({
       name: "Riverside Campus",
       location: "450 River Road, Building A",
+      grades: ["1","2","3","4","5","6","7","8","9","10","11","12"],
+      classSections: ["A","B","C","D","E"],
     })
     .returning();
 
@@ -34,6 +38,8 @@ export async function seedDatabase() {
     .values({
       name: "Hilltop Preparatory School",
       location: "789 Summit Drive",
+      grades: ["1","2","3","4","5","6","7","8","9","10","11","12"],
+      classSections: ["A","B","C","D","E"],
     })
     .returning();
 
