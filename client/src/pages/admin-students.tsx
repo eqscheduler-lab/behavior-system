@@ -147,9 +147,8 @@ export default function AdminStudentsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async () => {
-      if (!deleteStudent) return;
-      await apiRequest("DELETE", `/api/admin/students/${deleteStudent.id}`);
+    mutationFn: async (studentId: number) => {
+      await apiRequest("DELETE", `/api/admin/students/${studentId}`);
     },
     onSuccess: () => {
       toast({ title: "Student deleted" });
@@ -369,7 +368,7 @@ export default function AdminStudentsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => deleteMutation.mutate()} data-testid="button-confirm-delete-student">
+            <AlertDialogAction onClick={() => { if (deleteStudent) deleteMutation.mutate(deleteStudent.id); }} data-testid="button-confirm-delete-student">
               {deleteMutation.isPending ? "Deleting..." : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
