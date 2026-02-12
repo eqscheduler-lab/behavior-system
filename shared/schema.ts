@@ -24,7 +24,6 @@ export const roleEnum = pgEnum("user_role", [
   "school_coordinator",
   "teacher",
   "counselor",
-  "directorate",
 ]);
 
 export const caseStatusEnum = pgEnum("case_status", [

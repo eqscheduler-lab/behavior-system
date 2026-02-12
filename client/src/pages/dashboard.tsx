@@ -34,8 +34,6 @@ export default function Dashboard() {
     case "super_admin":
     case "school_coordinator":
       return <AdminDashboard />;
-    case "directorate":
-      return <AdminDashboard />;
     case "principal":
     case "vp_academic":
     case "vp_operations":

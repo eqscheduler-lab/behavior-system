@@ -112,7 +112,7 @@ export default function AdminStudentsPage() {
 
   const { data: schools } = useQuery<{ id: number; name: string; location: string | null }[]>({
     queryKey: ["/api/admin/schools"],
-    enabled: profile?.role === "directorate",
+    enabled: profile?.role === "super_admin" && !profile?.schoolId,
   });
 
   const { data: students, isLoading } = useQuery<Student[]>({
@@ -249,7 +249,7 @@ export default function AdminStudentsPage() {
 
   const renderStudentForm = (isEdit: boolean) => (
     <div className="space-y-3 pt-2">
-      {!isEdit && profile?.role === "directorate" && schools && schools.length > 0 && (
+      {!isEdit && profile?.role === "super_admin" && !profile?.schoolId && schools && schools.length > 0 && (
         <div>
           <label className="text-sm font-medium">School</label>
           <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>
@@ -324,7 +324,7 @@ export default function AdminStudentsPage() {
       </div>
       <Button
         onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.fullName || !form.grade || !form.classSection || (!isEdit && !form.studentId) || (profile?.role === "directorate" && !form.schoolId)}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.fullName || !form.grade || !form.classSection || (!isEdit && !form.studentId) || (profile?.role === "super_admin" && !profile?.schoolId && !form.schoolId)}
         className="w-full" data-testid="button-save-student"
       >
         {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Student"}
@@ -352,7 +352,7 @@ export default function AdminStudentsPage() {
                   <p className="text-sm text-muted-foreground">Upload a CSV file with student records</p>
                   <p className="text-xs text-muted-foreground">Required columns: student_id, full_name, grade, class_section</p>
                   <p className="text-xs text-muted-foreground">Optional: academic_year, parent_email, parent_phone</p>
-                  {profile?.role === "directorate" && schools && schools.length > 0 && (
+                  {profile?.role === "super_admin" && !profile?.schoolId && schools && schools.length > 0 && (
                   <div className="mb-3">
                     <label className="text-sm font-medium">School</label>
                     <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>

@@ -44,10 +44,9 @@ const roleLabels: Record<string, string> = {
   school_coordinator: "School Coordinator",
   teacher: "Teacher",
   counselor: "Counselor",
-  directorate: "Directorate",
 };
 
-function getNavItems(role: string) {
+function getNavItems(role: string, isCrossCampus: boolean = false) {
   const items = [];
 
   items.push({
@@ -56,7 +55,7 @@ function getNavItems(role: string) {
     icon: LayoutDashboard,
   });
 
-  if (role === "directorate") {
+  if (isCrossCampus) {
     items.push({
       title: "All Campuses",
       url: "/directorate",
@@ -85,7 +84,7 @@ function getNavItems(role: string) {
   });
 
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator", "directorate"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(role)) {
     items.push({
       title: "Approvals",
       url: "/approvals",
@@ -93,7 +92,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator", "directorate"].includes(role)) {
+  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(role)) {
     items.push({
       title: "Analytics",
       url: "/analytics",
@@ -107,7 +106,7 @@ function getNavItems(role: string) {
     icon: Bell,
   });
 
-  if (["super_admin", "principal", "school_coordinator", "directorate"].includes(role)) {
+  if (["super_admin", "principal", "school_coordinator"].includes(role)) {
     items.push({
       title: "Staff",
       url: "/admin/staff",
@@ -120,7 +119,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["super_admin", "directorate"].includes(role)) {
+  if (["super_admin"].includes(role)) {
     items.push({
       title: "Schools",
       url: "/admin/schools",
@@ -128,7 +127,7 @@ function getNavItems(role: string) {
     });
   }
 
-  if (["super_admin", "school_coordinator", "directorate"].includes(role)) {
+  if (["super_admin", "school_coordinator"].includes(role)) {
     items.push({
       title: "Settings",
       url: "/admin/settings",
@@ -159,19 +158,20 @@ export function AppSidebar() {
   });
 
   const role = profile?.role || "teacher";
-  const navItems = getNavItems(role);
+  const isCrossCampus = role === "super_admin" && !profile?.schoolId;
+  const navItems = getNavItems(role, isCrossCampus);
 
   const initials = user
     ? (user.fullName || "U")[0].toUpperCase()
     : "U";
 
-  const displaySchoolName = role === "directorate" ? "Directorate" : (school?.name || "Behavior System");
+  const displaySchoolName = isCrossCampus ? "Super Admin" : (school?.name || "Behavior System");
 
   return (
     <Sidebar>
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-3">
-          {role === "directorate" ? (
+          {isCrossCampus ? (
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-chart-4">
               <Building2 className="h-4 w-4 text-primary-foreground" />
             </div>
@@ -191,7 +191,7 @@ export function AppSidebar() {
               {displaySchoolName}
             </span>
             <span className="text-xs text-muted-foreground truncate">
-              {role === "directorate" ? "All Campuses Overview" : "Student Management"}
+              {isCrossCampus ? "All Campuses Overview" : "Student Management"}
             </span>
           </div>
         </div>

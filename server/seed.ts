@@ -129,7 +129,7 @@ export async function seedDatabase() {
     { userId: counselorUser.id, schoolId: school1.id, staffId: "STF-CNS-001", role: "counselor", department: "Counseling", isActive: true },
     { userId: principalUser.id, schoolId: school1.id, staffId: "STF-PRI-001", role: "principal", department: "Administration", isActive: true },
     { userId: coordinator1User.id, schoolId: school1.id, staffId: "STF-CRD-001", role: "school_coordinator", department: "Administration", isActive: true },
-    { userId: directorateUser.id, schoolId: null, staffId: "STF-DIR-001", role: "directorate", department: "Directorate", isActive: true },
+    { userId: directorateUser.id, schoolId: null, staffId: "STF-DIR-001", role: "super_admin", department: "Administration", isActive: true },
     { userId: teacher2User.id, schoolId: school2.id, staffId: "STF-TCH-002", role: "teacher", department: "Mathematics", isActive: true },
     { userId: counselor2User.id, schoolId: school2.id, staffId: "STF-CNS-002", role: "counselor", department: "Counseling", isActive: true },
     { userId: principal2User.id, schoolId: school2.id, staffId: "STF-PRI-002", role: "principal", department: "Administration", isActive: true },
@@ -183,7 +183,7 @@ export async function seedDatabase() {
   console.log(`- 6 escalation rules`);
   console.log("Default login credentials:");
   console.log("  admin/Man@4546161, teacher/teacher123, counselor/counselor123");
-  console.log("  principal/principal123, coordinator/coordinator123, directorate/directorate123");
+  console.log("  principal/principal123, coordinator/coordinator123, directorate/directorate123 (super_admin)");
   console.log("  teacher2/teacher123, counselor2/counselor123, principal2/principal123, coordinator2/coordinator123");
   console.log("  New staff default password: Staff123");
 }

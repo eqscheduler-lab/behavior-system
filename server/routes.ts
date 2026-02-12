@@ -126,9 +126,9 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const allSchools = await storage.getSchools();
-        return res.json(allSchools[0] || { name: "Directorate", location: "All Campuses" });
+        return res.json(allSchools[0] || { name: "Cross-Campus", location: "All Campuses" });
       }
 
       const school = await storage.getSchool(profile.schoolId!);
@@ -181,7 +181,7 @@ export async function registerRoutes(
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
       let result;
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         result = await storage.getAllCases();
       } else if (profile.role === "teacher") {
         result = await storage.getCasesByUser(userId);
@@ -202,7 +202,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const stats = await storage.getAllCaseStats();
         return res.json(stats);
       }
@@ -222,7 +222,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const result = await storage.getAllPendingApprovalCases();
         return res.json(result);
       }
@@ -598,7 +598,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const result = await storage.getAllMeetings();
         return res.json(result);
       }
@@ -723,7 +723,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const allCases = await storage.getAllCases();
         const stats = await storage.getAllCaseStats();
         return res.json({
@@ -756,7 +756,7 @@ export async function registerRoutes(
 
       const allSchools = await storage.getSchools();
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const allStudents = await storage.getAllStudents();
         const caseStats = await storage.getAllCaseStats();
         return res.json({
@@ -794,7 +794,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const analytics = await storage.getAllAnalytics();
         return res.json(analytics);
       }
@@ -806,13 +806,13 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/directorate/per-school-analytics", isAuthenticated, async (req: Request, res: Response) => {
+  app.get("/api/cross-campus/per-school-analytics", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const userId = getUserId(req);
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
 
       const profile = await storage.getStaffProfile(userId);
-      if (!profile || profile.role !== "directorate") {
+      if (!profile || profile.role !== "super_admin" || profile.schoolId) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -876,7 +876,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const allSchools = await storage.getSchools();
         const allStaff = [];
         for (const school of allSchools) {
@@ -903,7 +903,7 @@ export async function registerRoutes(
 
       const { username, email, fullName, role, staffId, department, schoolId: requestSchoolId } = req.body;
 
-      const targetSchoolId = profile.role === "directorate" && requestSchoolId
+      const targetSchoolId = !profile.schoolId && requestSchoolId
         ? parseInt(requestSchoolId)
         : profile.schoolId;
 
@@ -1028,7 +1028,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         const allSchools = await storage.getSchools();
         const schoolMap = new Map(allSchools.map(s => [s.id, s.name]));
         const result = await storage.getAllStudents();
@@ -1090,12 +1090,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const adminRoles = ["super_admin", "school_coordinator", "directorate"];
+      const adminRoles = ["super_admin", "school_coordinator"];
       if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Only administrators can perform bulk imports" });
 
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
 
-      const importSchoolId = profile.role === "directorate" && req.query.schoolId
+      const importSchoolId = !profile.schoolId && req.query.schoolId
         ? parseInt(req.query.schoolId as string)
         : profile.schoolId;
       if (!importSchoolId) return res.status(400).json({ message: "School must be selected for import" });
@@ -1157,12 +1157,12 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const adminRoles = ["super_admin", "school_coordinator", "directorate"];
+      const adminRoles = ["super_admin", "school_coordinator"];
       if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Only administrators can perform bulk imports" });
 
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
 
-      const staffImportSchoolId = profile.role === "directorate" && req.query.schoolId
+      const staffImportSchoolId = !profile.schoolId && req.query.schoolId
         ? parseInt(req.query.schoolId as string)
         : profile.schoolId;
       if (!staffImportSchoolId) return res.status(400).json({ message: "School must be selected for import" });
@@ -1402,7 +1402,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      if (profile.role === "directorate") {
+      if (!profile.schoolId) {
         return res.json([]);
       }
 

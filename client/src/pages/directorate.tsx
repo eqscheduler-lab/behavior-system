@@ -53,7 +53,7 @@ type SchoolAnalytics = {
 
 export default function DirectoratePage() {
   const { data: perSchool, isLoading } = useQuery<SchoolAnalytics[]>({
-    queryKey: ["/api/directorate/per-school-analytics"],
+    queryKey: ["/api/cross-campus/per-school-analytics"],
   });
 
   const { data: overallAnalytics } = useQuery<any>({

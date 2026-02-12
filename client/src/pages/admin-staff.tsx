@@ -95,7 +95,7 @@ export default function AdminStaffPage() {
 
   const { data: schools } = useQuery<{ id: number; name: string; location: string | null }[]>({
     queryKey: ["/api/admin/schools"],
-    enabled: profile?.role === "directorate",
+    enabled: profile?.role === "super_admin" && !profile?.schoolId,
   });
 
   const addMutation = useMutation({
@@ -238,7 +238,7 @@ export default function AdminStaffPage() {
 
   const renderStaffForm = (isEdit: boolean) => (
     <div className="space-y-4 pt-2">
-      {!isEdit && profile?.role === "directorate" && schools && schools.length > 0 && (
+      {!isEdit && profile?.role === "super_admin" && !profile?.schoolId && schools && schools.length > 0 && (
         <div>
           <label className="text-sm font-medium">School</label>
           <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>
@@ -290,7 +290,7 @@ export default function AdminStaffPage() {
       </div>
       <Button
         onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId)) || (!isEdit && profile?.role === "directorate" && !form.schoolId)}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId)) || (!isEdit && profile?.role === "super_admin" && !profile?.schoolId && !form.schoolId)}
         className="w-full"
         data-testid="button-save-staff"
       >
