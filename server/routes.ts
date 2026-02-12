@@ -282,7 +282,7 @@ export async function registerRoutes(
         title,
         description,
         status: "open",
-        studentName: `${student.firstName} ${student.lastName}`,
+        studentName: student.fullName,
         studentGrade: student.grade,
         studentClassSection: student.classSection,
         studentParentEmail: student.parentEmail || null,
@@ -562,7 +562,7 @@ export async function registerRoutes(
       const verificationData = JSON.stringify({
         ticketId: c.ticketId,
         school: school?.name,
-        student: `${student?.firstName} ${student?.lastName}`,
+        student: student?.fullName || "",
         studentId: student?.studentId,
         status: c.status,
         createdAt: c.createdAt,
@@ -891,7 +891,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { username, email, firstName, lastName, role, staffId, department } = req.body;
+      const { username, email, fullName, role, staffId, department } = req.body;
 
       if (username) {
         const { authStorage } = await import("./replit_integrations/auth/storage");
@@ -908,8 +908,7 @@ export async function registerRoutes(
         username: username || `staff_${staffId}`,
         passwordHash: defaultPasswordHash,
         email,
-        firstName: firstName || null,
-        lastName: lastName || null,
+        fullName: fullName || null,
       });
 
       const newProfile = await storage.createStaffProfile({
@@ -945,7 +944,7 @@ export async function registerRoutes(
       const userId = getUserId(req);
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
       const id = parseInt(req.params.id);
-      const { username, email, firstName, lastName, role, department, staffId } = req.body;
+      const { username, email, fullName, role, department, staffId } = req.body;
       const staffProfile = await storage.updateStaffProfile(id, { role, department, staffId });
       if (!staffProfile) return res.status(404).json({ message: "Staff not found" });
 
@@ -957,7 +956,7 @@ export async function registerRoutes(
         }
       }
 
-      await storage.updateUser(staffProfile.userId, { username, email, firstName, lastName });
+      await storage.updateUser(staffProfile.userId, { username, email, fullName });
       await storage.createAuditLog({ userId, schoolId: staffProfile.schoolId, action: "update_staff", entityType: "staff_profile", entityId: String(id), details: req.body });
       res.json(staffProfile);
     } catch (error) {
@@ -1031,15 +1030,14 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { studentId, firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, schoolId } = req.body;
+      const { studentId, fullName, grade, classSection, academicYear, parentEmail, parentPhone, schoolId } = req.body;
 
       const targetSchoolId = schoolId || profile.schoolId;
 
       const student = await storage.createStudent({
         studentId,
         schoolId: targetSchoolId,
-        firstName,
-        lastName,
+        fullName,
         grade,
         classSection,
         academicYear: academicYear || "2025-2026",
@@ -1054,7 +1052,7 @@ export async function registerRoutes(
         action: "add_student",
         entityType: "student",
         entityId: String(student.id),
-        details: { studentId, firstName, lastName },
+        details: { studentId, fullName },
       });
 
       res.status(201).json(student);
@@ -1081,7 +1079,7 @@ export async function registerRoutes(
       if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
 
       const results: { row: number; status: string; studentId?: string; error?: string }[] = [];
-      const requiredFields = ["student_id", "first_name", "last_name", "grade", "class_section"];
+      const requiredFields = ["student_id", "full_name", "grade", "class_section"];
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
@@ -1094,8 +1092,7 @@ export async function registerRoutes(
           const student = await storage.createStudent({
             studentId: row.student_id,
             schoolId: profile.schoolId!,
-            firstName: row.first_name,
-            lastName: row.last_name,
+            fullName: row.full_name,
             grade: row.grade,
             classSection: row.class_section,
             academicYear: row.academic_year || "2025-2026",
@@ -1144,7 +1141,7 @@ export async function registerRoutes(
       if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
 
       const results: { row: number; status: string; staffId?: string; error?: string }[] = [];
-      const requiredFields = ["staff_id", "username", "first_name", "last_name", "role"];
+      const requiredFields = ["staff_id", "username", "full_name", "role"];
       const validRoles = ["teacher", "counselor", "principal", "vp_academic", "vp_operations", "school_coordinator"];
       const bcrypt = await import("bcryptjs");
 
@@ -1174,8 +1171,7 @@ export async function registerRoutes(
             username: row.username,
             passwordHash,
             email: row.email || null,
-            firstName: row.first_name,
-            lastName: row.last_name,
+            fullName: row.full_name,
           });
 
           await storage.createStaffProfile({
@@ -1216,8 +1212,8 @@ export async function registerRoutes(
       const userId = getUserId(req);
       if (!userId) return res.status(401).json({ message: "Unauthorized" });
       const id = parseInt(req.params.id);
-      const { firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, status } = req.body;
-      const updated = await storage.updateStudent(id, { firstName, lastName, grade, classSection, academicYear, parentEmail, parentPhone, status });
+      const { fullName, grade, classSection, academicYear, parentEmail, parentPhone, status } = req.body;
+      const updated = await storage.updateStudent(id, { fullName, grade, classSection, academicYear, parentEmail, parentPhone, status });
       if (!updated) return res.status(404).json({ message: "Student not found" });
       await storage.createAuditLog({ userId, action: "update_student", entityType: "student", entityId: String(id), details: req.body });
       res.json(updated);
@@ -1486,7 +1482,7 @@ function generatePDFReport(
   <div class="section">
     <div class="section-title">Student Information</div>
     <div class="grid">
-      <div class="field"><div class="field-label">Name</div><div class="field-value">${student.firstName} ${student.lastName}</div></div>
+      <div class="field"><div class="field-label">Name</div><div class="field-value">${student.fullName}</div></div>
       <div class="field"><div class="field-label">Student ID</div><div class="field-value">${student.studentId}</div></div>
       <div class="field"><div class="field-label">Grade</div><div class="field-value">${student.grade}</div></div>
       <div class="field"><div class="field-label">Section</div><div class="field-value">${student.classSection}</div></div>

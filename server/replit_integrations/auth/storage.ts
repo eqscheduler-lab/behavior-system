@@ -34,8 +34,7 @@ class AuthStorage implements IAuthStorage {
         target: users.id,
         set: {
           email: userData.email,
-          firstName: userData.firstName,
-          lastName: userData.lastName,
+          fullName: userData.fullName,
           profileImageUrl: userData.profileImageUrl,
           updatedAt: new Date(),
         },

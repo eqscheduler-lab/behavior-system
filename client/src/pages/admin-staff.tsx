@@ -49,8 +49,7 @@ interface StaffWithUser {
   userId: string;
   username: string;
   email: string | null;
-  firstName: string | null;
-  lastName: string | null;
+  fullName: string | null;
 }
 
 const roleLabels: Record<string, string> = {
@@ -73,7 +72,7 @@ const roleColors: Record<string, string> = {
   counselor: "bg-primary/10 text-primary",
 };
 
-const emptyForm = { username: "", email: "", firstName: "", lastName: "", role: "teacher", staffId: "", department: "" };
+const emptyForm = { username: "", email: "", fullName: "", role: "teacher", staffId: "", department: "" };
 
 export default function AdminStaffPage() {
   const { toast } = useToast();
@@ -109,8 +108,7 @@ export default function AdminStaffPage() {
       await apiRequest("PATCH", `/api/admin/staff/${editStaff.id}`, {
         username: form.username,
         email: form.email,
-        firstName: form.firstName,
-        lastName: form.lastName,
+        fullName: form.fullName,
         role: form.role,
         department: form.department,
         staffId: form.staffId,
@@ -192,7 +190,7 @@ export default function AdminStaffPage() {
   };
 
   const downloadTemplate = () => {
-    const csv = "staff_id,username,first_name,last_name,role,email,department,password\nSTF-101,jsmith,John,Smith,teacher,jsmith@school.com,Science,Staff123";
+    const csv = "staff_id,username,full_name,role,email,department,password\nSTF-101,jsmith,John Smith,teacher,jsmith@school.com,Science,Staff123";
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -206,8 +204,7 @@ export default function AdminStaffPage() {
     setForm({
       username: s.username,
       email: s.email || "",
-      firstName: s.firstName || "",
-      lastName: s.lastName || "",
+      fullName: s.fullName || "",
       role: s.role,
       staffId: s.staffId,
       department: s.department || "",
@@ -219,8 +216,7 @@ export default function AdminStaffPage() {
     if (!search) return true;
     const term = search.toLowerCase();
     return (
-      (s.firstName?.toLowerCase() || "").includes(term) ||
-      (s.lastName?.toLowerCase() || "").includes(term) ||
+      (s.fullName?.toLowerCase() || "").includes(term) ||
       (s.email?.toLowerCase() || "").includes(term) ||
       s.staffId.toLowerCase().includes(term) ||
       s.username.toLowerCase().includes(term)
@@ -233,15 +229,9 @@ export default function AdminStaffPage() {
         <label className="text-sm font-medium">Username</label>
         <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-sm font-medium">First Name</label>
-          <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-staff-first-name" />
-        </div>
-        <div>
-          <label className="text-sm font-medium">Last Name</label>
-          <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Smith" className="mt-1" data-testid="input-staff-last-name" />
-        </div>
+      <div>
+        <label className="text-sm font-medium">Full Name</label>
+        <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="John Smith" className="mt-1" data-testid="input-staff-full-name" />
       </div>
       <div>
         <label className="text-sm font-medium">Email</label>
@@ -299,7 +289,7 @@ export default function AdminStaffPage() {
                 <div className="rounded-md border border-dashed p-6 text-center space-y-3">
                   <FileSpreadsheet className="mx-auto h-8 w-8 text-muted-foreground" />
                   <p className="text-sm text-muted-foreground">Upload a CSV file with staff records</p>
-                  <p className="text-xs text-muted-foreground">Required: staff_id, username, first_name, last_name, role</p>
+                  <p className="text-xs text-muted-foreground">Required: staff_id, username, full_name, role</p>
                   <p className="text-xs text-muted-foreground">Optional: email, department, password (default: Staff123)</p>
                   <p className="text-xs text-muted-foreground">Valid roles: teacher, counselor, principal, vp_academic, vp_operations, school_coordinator</p>
                   <div className="flex items-center justify-center gap-2 flex-wrap">
@@ -367,12 +357,12 @@ export default function AdminStaffPage() {
                 <div key={s.id} className="flex items-center gap-4 px-6 py-4" data-testid={`row-staff-${s.id}`}>
                   <Avatar className="h-9 w-9">
                     <AvatarFallback className="text-xs">
-                      {(s.firstName?.[0] || "") + (s.lastName?.[0] || "")}
+                      {(s.fullName || "?")[0].toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-foreground">
-                      {s.firstName} {s.lastName}
+                      {s.fullName}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       <span className="font-medium" data-testid={`text-staff-username-${s.id}`}>@{s.username}</span> · {s.email} · {s.staffId}
@@ -423,7 +413,7 @@ export default function AdminStaffPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Staff Member</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {deleteStaff?.firstName} {deleteStaff?.lastName} (@{deleteStaff?.username})? This will remove their account and cannot be undone.
+              Are you sure you want to delete {deleteStaff?.fullName} (@{deleteStaff?.username})? This will remove their account and cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -440,7 +430,7 @@ export default function AdminStaffPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Reset Password</AlertDialogTitle>
             <AlertDialogDescription>
-              Reset the password for {resetStaff?.firstName} {resetStaff?.lastName} (@{resetStaff?.username}) to the default password "Staff123"?
+              Reset the password for {resetStaff?.fullName} (@{resetStaff?.username}) to the default password "Staff123"?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

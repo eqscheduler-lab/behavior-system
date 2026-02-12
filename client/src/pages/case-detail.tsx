@@ -637,7 +637,7 @@ export default function CaseDetail() {
               <div>
                 <span className="text-muted-foreground">Name: </span>
                 <span className="font-medium text-foreground">
-                  {student.firstName} {student.lastName}
+                  {student.fullName}
                 </span>
               </div>
               <div>

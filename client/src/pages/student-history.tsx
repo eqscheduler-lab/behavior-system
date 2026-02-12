@@ -160,7 +160,7 @@ export default function StudentHistoryPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">Full Name</p>
                     <p className="text-sm font-medium text-foreground" data-testid="text-student-name">
-                      {result.student.firstName} {result.student.lastName}
+                      {result.student.fullName}
                     </p>
                   </div>
                   <div>

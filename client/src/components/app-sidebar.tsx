@@ -162,7 +162,7 @@ export function AppSidebar() {
   const navItems = getNavItems(role);
 
   const initials = user
-    ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() || "U"
+    ? (user.fullName || "U")[0].toUpperCase()
     : "U";
 
   const displaySchoolName = role === "directorate" ? "Directorate" : (school?.name || "Behavior System");
@@ -240,7 +240,7 @@ export function AppSidebar() {
           </Avatar>
           <div className="flex flex-col min-w-0 flex-1">
             <span className="text-sm font-medium truncate" data-testid="text-user-name">
-              {user?.firstName} {user?.lastName}
+              {user?.fullName}
             </span>
             <span className="text-xs text-muted-foreground truncate">
               {roleLabels[role] || role}

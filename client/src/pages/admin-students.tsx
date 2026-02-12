@@ -42,7 +42,7 @@ import { useState, useMemo, useRef } from "react";
 import type { Student } from "@shared/schema";
 
 const emptyForm = {
-  studentId: "", firstName: "", lastName: "", grade: "", classSection: "",
+  studentId: "", fullName: "", grade: "", classSection: "",
   academicYear: "2025-2026", parentEmail: "", parentPhone: "",
 };
 
@@ -53,7 +53,7 @@ function StudentRow({ s, onEdit, onDelete }: { s: Student; onEdit: (s: Student) 
         <GraduationCap className="h-4 w-4 text-chart-2" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground">{s.firstName} {s.lastName}</p>
+        <p className="text-sm font-medium text-foreground">{s.fullName}</p>
         <p className="text-xs text-muted-foreground">{s.studentId} · Grade {s.grade} · Section {s.classSection}</p>
       </div>
       <Badge className={`text-xs ${s.status === "active" ? "bg-chart-2/10 text-chart-2" : "bg-muted text-muted-foreground"}`}>
@@ -132,7 +132,7 @@ export default function AdminStudentsPage() {
     mutationFn: async () => {
       if (!editStudent) return;
       await apiRequest("PATCH", `/api/admin/students/${editStudent.id}`, {
-        firstName: form.firstName, lastName: form.lastName, grade: form.grade,
+        fullName: form.fullName, grade: form.grade,
         classSection: form.classSection, academicYear: form.academicYear,
         parentEmail: form.parentEmail, parentPhone: form.parentPhone,
       });
@@ -195,7 +195,7 @@ export default function AdminStudentsPage() {
   };
 
   const downloadTemplate = () => {
-    const csv = "student_id,first_name,last_name,grade,class_section,academic_year,parent_email,parent_phone\nSTU-101,John,Smith,10,A,2025-2026,parent@email.com,+1-555-0100";
+    const csv = "student_id,full_name,grade,class_section,academic_year,parent_email,parent_phone\nSTU-101,John Smith,10,A,2025-2026,parent@email.com,+1-555-0100";
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -207,7 +207,7 @@ export default function AdminStudentsPage() {
 
   const openEdit = (s: Student) => {
     setForm({
-      studentId: s.studentId, firstName: s.firstName, lastName: s.lastName, grade: s.grade,
+      studentId: s.studentId, fullName: s.fullName, grade: s.grade,
       classSection: s.classSection, academicYear: s.academicYear,
       parentEmail: s.parentEmail || "", parentPhone: s.parentPhone || "",
     });
@@ -218,7 +218,7 @@ export default function AdminStudentsPage() {
     return (students || []).filter((s) => {
       if (!search) return true;
       const term = search.toLowerCase();
-      return s.firstName.toLowerCase().includes(term) || s.lastName.toLowerCase().includes(term) ||
+      return s.fullName.toLowerCase().includes(term) ||
         s.studentId.toLowerCase().includes(term) || s.grade.toLowerCase().includes(term) || s.classSection.toLowerCase().includes(term);
     });
   }, [students, search]);
@@ -261,15 +261,9 @@ export default function AdminStudentsPage() {
           )}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="text-sm font-medium">First Name</label>
-          <Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} placeholder="John" className="mt-1" data-testid="input-student-first-name" />
-        </div>
-        <div>
-          <label className="text-sm font-medium">Last Name</label>
-          <Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} placeholder="Doe" className="mt-1" data-testid="input-student-last-name" />
-        </div>
+      <div>
+        <label className="text-sm font-medium">Full Name</label>
+        <Input value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} placeholder="John Doe" className="mt-1" data-testid="input-student-full-name" />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -304,7 +298,7 @@ export default function AdminStudentsPage() {
       </div>
       <Button
         onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.firstName || !form.lastName || !form.grade || !form.classSection || (!isEdit && !form.studentId)}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.fullName || !form.grade || !form.classSection || (!isEdit && !form.studentId)}
         className="w-full" data-testid="button-save-student"
       >
         {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Student"}
@@ -330,7 +324,7 @@ export default function AdminStudentsPage() {
                 <div className="rounded-md border border-dashed p-6 text-center space-y-3">
                   <FileSpreadsheet className="mx-auto h-8 w-8 text-muted-foreground" />
                   <p className="text-sm text-muted-foreground">Upload a CSV file with student records</p>
-                  <p className="text-xs text-muted-foreground">Required columns: student_id, first_name, last_name, grade, class_section</p>
+                  <p className="text-xs text-muted-foreground">Required columns: student_id, full_name, grade, class_section</p>
                   <p className="text-xs text-muted-foreground">Optional: academic_year, parent_email, parent_phone</p>
                   <div className="flex items-center justify-center gap-2 flex-wrap">
                     <input type="file" accept=".csv" ref={fileInputRef} onChange={handleFileSelect} className="hidden" data-testid="input-import-file" />
@@ -453,7 +447,7 @@ export default function AdminStudentsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Student</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete {deleteStudent?.firstName} {deleteStudent?.lastName} ({deleteStudent?.studentId})? This cannot be undone.
+              Are you sure you want to delete {deleteStudent?.fullName} ({deleteStudent?.studentId})? This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

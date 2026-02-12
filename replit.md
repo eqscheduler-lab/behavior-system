@@ -11,7 +11,7 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 
 ## Architecture
 - `shared/schema.ts` - Drizzle schema with all entity types
-- `shared/models/auth.ts` - Auth-related tables (users with username/passwordHash, sessions)
+- `shared/models/auth.ts` - Auth-related tables (users with username/passwordHash/fullName, sessions)
 - `server/routes.ts` - All API endpoints (directorate-aware)
 - `server/storage.ts` - DatabaseStorage class with directorate cross-campus methods
 - `server/seed.ts` - Seed data (3 schools, 12 students, 8 users, 6 escalation rules)

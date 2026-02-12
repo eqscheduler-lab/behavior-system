@@ -119,8 +119,7 @@ export class DatabaseStorage implements IStorage {
         target: users.id,
         set: {
           email: userData.email,
-          firstName: userData.firstName,
-          lastName: userData.lastName,
+          fullName: userData.fullName,
           profileImageUrl: userData.profileImageUrl,
           updatedAt: new Date(),
         },
@@ -164,13 +163,12 @@ export class DatabaseStorage implements IStorage {
         userId: staffProfiles.userId,
         username: users.username,
         email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
+        fullName: users.fullName,
       })
       .from(staffProfiles)
       .innerJoin(users, eq(staffProfiles.userId, users.id))
       .where(eq(staffProfiles.schoolId, schoolId))
-      .orderBy(staffProfiles.role, users.lastName);
+      .orderBy(staffProfiles.role, users.fullName);
     return results;
   }
 
@@ -185,11 +183,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getStudents(schoolId: number): Promise<Student[]> {
-    return db.select().from(students).where(eq(students.schoolId, schoolId)).orderBy(students.lastName);
+    return db.select().from(students).where(eq(students.schoolId, schoolId)).orderBy(students.fullName);
   }
 
   async getAllStudents(): Promise<Student[]> {
-    return db.select().from(students).orderBy(students.lastName);
+    return db.select().from(students).orderBy(students.fullName);
   }
 
   async getStudent(id: number): Promise<Student | undefined> {

@@ -48,8 +48,7 @@ export async function seedDatabase() {
     username: "admin",
     passwordHash: await hashPassword("Man@4546161"),
     email: "admin@greenfield.edu",
-    firstName: "System",
-    lastName: "Administrator",
+    fullName: "System Administrator",
   }).returning();
 
   const [teacherUser] = await db.insert(users).values({
@@ -57,8 +56,7 @@ export async function seedDatabase() {
     username: "teacher",
     passwordHash: await hashPassword("teacher123"),
     email: "teacher@greenfield.edu",
-    firstName: "Sarah",
-    lastName: "Mitchell",
+    fullName: "Sarah Mitchell",
   }).returning();
 
   const [counselorUser] = await db.insert(users).values({
@@ -66,8 +64,7 @@ export async function seedDatabase() {
     username: "counselor",
     passwordHash: await hashPassword("counselor123"),
     email: "counselor@greenfield.edu",
-    firstName: "James",
-    lastName: "Carter",
+    fullName: "James Carter",
   }).returning();
 
   const [principalUser] = await db.insert(users).values({
@@ -75,8 +72,7 @@ export async function seedDatabase() {
     username: "principal",
     passwordHash: await hashPassword("principal123"),
     email: "principal@greenfield.edu",
-    firstName: "Margaret",
-    lastName: "Thompson",
+    fullName: "Margaret Thompson",
   }).returning();
 
   const [directorateUser] = await db.insert(users).values({
@@ -84,8 +80,7 @@ export async function seedDatabase() {
     username: "directorate",
     passwordHash: await hashPassword("directorate123"),
     email: "director@edu.org",
-    firstName: "Robert",
-    lastName: "Maxwell",
+    fullName: "Robert Maxwell",
   }).returning();
 
   const [teacher2User] = await db.insert(users).values({
@@ -93,8 +88,7 @@ export async function seedDatabase() {
     username: "teacher2",
     passwordHash: await hashPassword("teacher123"),
     email: "teacher2@riverside.edu",
-    firstName: "Emily",
-    lastName: "Davis",
+    fullName: "Emily Davis",
   }).returning();
 
   const [counselor2User] = await db.insert(users).values({
@@ -102,8 +96,7 @@ export async function seedDatabase() {
     username: "counselor2",
     passwordHash: await hashPassword("counselor123"),
     email: "counselor2@riverside.edu",
-    firstName: "Michael",
-    lastName: "Brown",
+    fullName: "Michael Brown",
   }).returning();
 
   const [principal2User] = await db.insert(users).values({
@@ -111,8 +104,7 @@ export async function seedDatabase() {
     username: "principal2",
     passwordHash: await hashPassword("principal123"),
     email: "principal2@riverside.edu",
-    firstName: "Linda",
-    lastName: "Wilson",
+    fullName: "Linda Wilson",
   }).returning();
 
   const [coordinator1User] = await db.insert(users).values({
@@ -120,8 +112,7 @@ export async function seedDatabase() {
     username: "coordinator",
     passwordHash: await hashPassword("coordinator123"),
     email: "coordinator@greenfield.edu",
-    firstName: "Patricia",
-    lastName: "Hughes",
+    fullName: "Patricia Hughes",
   }).returning();
 
   const [coordinator2User] = await db.insert(users).values({
@@ -129,8 +120,7 @@ export async function seedDatabase() {
     username: "coordinator2",
     passwordHash: await hashPassword("coordinator123"),
     email: "coordinator2@riverside.edu",
-    firstName: "Daniel",
-    lastName: "Garcia",
+    fullName: "Daniel Garcia",
   }).returning();
 
   await db.insert(staffProfiles).values([
@@ -147,24 +137,24 @@ export async function seedDatabase() {
   ]);
 
   const greenfieldStudents = [
-    { studentId: "STU-001", firstName: "Sarah", lastName: "Johnson", grade: "9", classSection: "A", academicYear: "2025-2026", parentEmail: "m.johnson@email.com", parentPhone: "+1-555-0101", status: "active" },
-    { studentId: "STU-002", firstName: "Michael", lastName: "Chen", grade: "10", classSection: "B", academicYear: "2025-2026", parentEmail: "l.chen@email.com", parentPhone: "+1-555-0102", status: "active" },
-    { studentId: "STU-003", firstName: "Amira", lastName: "Patel", grade: "9", classSection: "A", academicYear: "2025-2026", parentEmail: "r.patel@email.com", parentPhone: "+1-555-0103", status: "active" },
-    { studentId: "STU-004", firstName: "James", lastName: "Williams", grade: "11", classSection: "C", academicYear: "2025-2026", parentEmail: "d.williams@email.com", parentPhone: "+1-555-0104", status: "active" },
-    { studentId: "STU-005", firstName: "Emma", lastName: "Rodriguez", grade: "10", classSection: "A", academicYear: "2025-2026", parentEmail: "c.rodriguez@email.com", parentPhone: "+1-555-0105", status: "active" },
-    { studentId: "STU-006", firstName: "David", lastName: "Kim", grade: "12", classSection: "B", academicYear: "2025-2026", parentEmail: "h.kim@email.com", parentPhone: "+1-555-0106", status: "active" },
+    { studentId: "STU-001", fullName: "Sarah Johnson", grade: "9", classSection: "A", academicYear: "2025-2026", parentEmail: "m.johnson@email.com", parentPhone: "+1-555-0101", status: "active" },
+    { studentId: "STU-002", fullName: "Michael Chen", grade: "10", classSection: "B", academicYear: "2025-2026", parentEmail: "l.chen@email.com", parentPhone: "+1-555-0102", status: "active" },
+    { studentId: "STU-003", fullName: "Amira Patel", grade: "9", classSection: "A", academicYear: "2025-2026", parentEmail: "r.patel@email.com", parentPhone: "+1-555-0103", status: "active" },
+    { studentId: "STU-004", fullName: "James Williams", grade: "11", classSection: "C", academicYear: "2025-2026", parentEmail: "d.williams@email.com", parentPhone: "+1-555-0104", status: "active" },
+    { studentId: "STU-005", fullName: "Emma Rodriguez", grade: "10", classSection: "A", academicYear: "2025-2026", parentEmail: "c.rodriguez@email.com", parentPhone: "+1-555-0105", status: "active" },
+    { studentId: "STU-006", fullName: "David Kim", grade: "12", classSection: "B", academicYear: "2025-2026", parentEmail: "h.kim@email.com", parentPhone: "+1-555-0106", status: "active" },
   ];
 
   const riversideStudents = [
-    { studentId: "RSV-001", firstName: "Olivia", lastName: "Brown", grade: "9", classSection: "B", academicYear: "2025-2026", parentEmail: "j.brown@email.com", parentPhone: "+1-555-0107", status: "active" },
-    { studentId: "RSV-002", firstName: "Noah", lastName: "Martinez", grade: "11", classSection: "A", academicYear: "2025-2026", parentEmail: "a.martinez@email.com", parentPhone: "+1-555-0108", status: "active" },
-    { studentId: "RSV-003", firstName: "Sophia", lastName: "Lee", grade: "10", classSection: "C", academicYear: "2025-2026", parentEmail: "p.lee@email.com", parentPhone: "+1-555-0109", status: "active" },
-    { studentId: "RSV-004", firstName: "Liam", lastName: "Taylor", grade: "12", classSection: "A", academicYear: "2025-2026", parentEmail: "s.taylor@email.com", parentPhone: "+1-555-0110", status: "active" },
+    { studentId: "RSV-001", fullName: "Olivia Brown", grade: "9", classSection: "B", academicYear: "2025-2026", parentEmail: "j.brown@email.com", parentPhone: "+1-555-0107", status: "active" },
+    { studentId: "RSV-002", fullName: "Noah Martinez", grade: "11", classSection: "A", academicYear: "2025-2026", parentEmail: "a.martinez@email.com", parentPhone: "+1-555-0108", status: "active" },
+    { studentId: "RSV-003", fullName: "Sophia Lee", grade: "10", classSection: "C", academicYear: "2025-2026", parentEmail: "p.lee@email.com", parentPhone: "+1-555-0109", status: "active" },
+    { studentId: "RSV-004", fullName: "Liam Taylor", grade: "12", classSection: "A", academicYear: "2025-2026", parentEmail: "s.taylor@email.com", parentPhone: "+1-555-0110", status: "active" },
   ];
 
   const hilltopStudents = [
-    { studentId: "HTP-001", firstName: "Isabella", lastName: "Anderson", grade: "9", classSection: "C", academicYear: "2025-2026", parentEmail: "k.anderson@email.com", parentPhone: "+1-555-0111", status: "active" },
-    { studentId: "HTP-002", firstName: "Ethan", lastName: "Thomas", grade: "11", classSection: "B", academicYear: "2025-2026", parentEmail: "m.thomas@email.com", parentPhone: "+1-555-0112", status: "active" },
+    { studentId: "HTP-001", fullName: "Isabella Anderson", grade: "9", classSection: "C", academicYear: "2025-2026", parentEmail: "k.anderson@email.com", parentPhone: "+1-555-0111", status: "active" },
+    { studentId: "HTP-002", fullName: "Ethan Thomas", grade: "11", classSection: "B", academicYear: "2025-2026", parentEmail: "m.thomas@email.com", parentPhone: "+1-555-0112", status: "active" },
   ];
 
   await db.insert(students).values(

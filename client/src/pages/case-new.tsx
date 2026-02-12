@@ -175,7 +175,7 @@ export default function CaseNew() {
                 <div>
                   <span className="text-muted-foreground">Name: </span>
                   <span className="font-medium text-foreground" data-testid="text-student-name">
-                    {foundStudent.firstName} {foundStudent.lastName}
+                    {foundStudent.fullName}
                   </span>
                 </div>
                 <div>
