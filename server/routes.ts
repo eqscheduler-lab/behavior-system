@@ -926,7 +926,6 @@ export async function registerRoutes(
       const allStaff = (await db.select().from(staffProfiles).where(eq(staffProfiles.id, id)));
       if (!allStaff.length) return res.status(404).json({ message: "Staff not found" });
       const staff = allStaff[0];
-      await storage.deleteStaffProfile(id);
       await storage.deleteUser(staff.userId);
       await storage.createAuditLog({ userId, schoolId: staff.schoolId, action: "delete_staff", entityType: "staff_profile", entityId: String(id), details: { staffId: staff.staffId } });
       res.json({ message: "Staff deleted" });

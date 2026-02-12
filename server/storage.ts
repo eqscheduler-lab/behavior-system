@@ -214,23 +214,32 @@ export class DatabaseStorage implements IStorage {
 
   async deleteStudent(id: number): Promise<void> {
     const studentCases = await db.select().from(cases).where(eq(cases.studentId, id));
-    const caseIds = studentCases.map(c => c.id);
-    if (caseIds.length > 0) {
-      await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
-      await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
-      await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
-      await db.delete(notifications).where(inArray(notifications.relatedCaseId, caseIds));
-      await db.delete(cases).where(eq(cases.studentId, id));
-    }
+    await this.deleteCasesByIds(studentCases.map(c => c.id));
     await db.delete(students).where(eq(students.id, id));
   }
 
+  private async deleteCasesByIds(caseIds: number[]): Promise<void> {
+    if (caseIds.length === 0) return;
+    await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
+    await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
+    await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
+    await db.delete(notifications).where(inArray(notifications.relatedCaseId, caseIds));
+    await db.delete(cases).where(inArray(cases.id, caseIds));
+  }
+
+  private async cleanupUserReferences(userId: string): Promise<void> {
+    const userCases = await db.select().from(cases).where(eq(cases.createdBy, userId));
+    await this.deleteCasesByIds(userCases.map(c => c.id));
+    await db.update(cases).set({ assignedCounselorId: null }).where(eq(cases.assignedCounselorId, userId));
+    await db.delete(caseActions).where(eq(caseActions.actionBy, userId));
+    await db.delete(meetings).where(eq(meetings.scheduledBy, userId));
+    await db.delete(approvals).where(eq(approvals.approvedBy, userId));
+    await db.delete(notifications).where(eq(notifications.recipientId, userId));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, userId));
+  }
+
   async deleteCase(id: number): Promise<void> {
-    await db.delete(caseActions).where(eq(caseActions.caseId, id));
-    await db.delete(meetings).where(eq(meetings.caseId, id));
-    await db.delete(approvals).where(eq(approvals.caseId, id));
-    await db.delete(notifications).where(eq(notifications.relatedCaseId, id));
-    await db.delete(cases).where(eq(cases.id, id));
+    await this.deleteCasesByIds([id]);
   }
 
   async deleteStaffProfile(id: number): Promise<void> {
@@ -238,18 +247,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(id: string): Promise<void> {
-    const userCases = await db.select().from(cases).where(eq(cases.createdBy, id));
-    const caseIds = userCases.map(c => c.id);
-    if (caseIds.length > 0) {
-      await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
-      await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
-      await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
-      await db.delete(notifications).where(inArray(notifications.relatedCaseId, caseIds));
-      await db.delete(cases).where(inArray(cases.id, caseIds));
-    }
-    await db.update(cases).set({ assignedCounselorId: null }).where(eq(cases.assignedCounselorId, id));
-    await db.delete(auditLogs).where(eq(auditLogs.userId, id));
-    await db.delete(notifications).where(eq(notifications.userId, id));
+    await this.cleanupUserReferences(id);
+    await db.delete(staffProfiles).where(eq(staffProfiles.userId, id));
     await db.delete(users).where(eq(users.id, id));
   }
 
@@ -259,19 +258,14 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSchoolCascade(id: number): Promise<void> {
     const schoolCases = await db.select().from(cases).where(eq(cases.schoolId, id));
-    for (const c of schoolCases) {
-      await db.delete(caseActions).where(eq(caseActions.caseId, c.id));
-      await db.delete(meetings).where(eq(meetings.caseId, c.id));
-      await db.delete(approvals).where(eq(approvals.caseId, c.id));
-    }
-    await db.delete(cases).where(eq(cases.schoolId, id));
+    await this.deleteCasesByIds(schoolCases.map(c => c.id));
     await db.delete(notifications).where(eq(notifications.schoolId, id));
     await db.delete(auditLogs).where(eq(auditLogs.schoolId, id));
     await db.delete(escalationRules).where(eq(escalationRules.schoolId, id));
     await db.delete(students).where(eq(students.schoolId, id));
     const schoolStaff = await db.select().from(staffProfiles).where(eq(staffProfiles.schoolId, id));
     for (const s of schoolStaff) {
-      await db.delete(auditLogs).where(eq(auditLogs.userId, s.userId));
+      await this.cleanupUserReferences(s.userId);
       await db.delete(staffProfiles).where(eq(staffProfiles.id, s.id));
       await db.delete(users).where(eq(users.id, s.userId));
     }
