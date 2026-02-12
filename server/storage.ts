@@ -212,6 +212,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteStudent(id: number): Promise<void> {
+    const studentCases = await db.select().from(cases).where(eq(cases.studentId, id));
+    const caseIds = studentCases.map(c => c.id);
+    if (caseIds.length > 0) {
+      await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
+      await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
+      await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
+      await db.delete(notifications).where(inArray(notifications.relatedCaseId, caseIds));
+      await db.delete(cases).where(eq(cases.studentId, id));
+    }
     await db.delete(students).where(eq(students.id, id));
   }
 
@@ -220,6 +229,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(id: string): Promise<void> {
+    const userCases = await db.select().from(cases).where(eq(cases.createdBy, id));
+    const caseIds = userCases.map(c => c.id);
+    if (caseIds.length > 0) {
+      await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
+      await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
+      await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
+      await db.delete(notifications).where(inArray(notifications.relatedCaseId, caseIds));
+      await db.delete(cases).where(inArray(cases.id, caseIds));
+    }
+    await db.update(cases).set({ assignedCounselorId: null }).where(eq(cases.assignedCounselorId, id));
+    await db.delete(auditLogs).where(eq(auditLogs.userId, id));
+    await db.delete(notifications).where(eq(notifications.userId, id));
     await db.delete(users).where(eq(users.id, id));
   }
 
