@@ -30,6 +30,7 @@ import {
   Search,
   Building2,
   KeyRound,
+  UserCog,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -46,97 +47,29 @@ const roleLabels: Record<string, string> = {
   counselor: "Counselor",
 };
 
-function getNavItems(role: string, isCrossCampus: boolean = false) {
-  const items = [];
-
-  items.push({
-    title: "Dashboard",
-    url: "/dashboard",
-    icon: LayoutDashboard,
-  });
-
-  if (isCrossCampus) {
-    items.push({
-      title: "All Campuses",
-      url: "/directorate",
-      icon: Building2,
-    });
-  }
-
-  if (role === "teacher") {
-    items.push({
-      title: "New Case",
-      url: "/cases/new",
-      icon: FileText,
-    });
-  }
-
-  items.push({
-    title: "Cases",
-    url: "/cases",
-    icon: ClipboardList,
-  });
-
-  items.push({
-    title: "Student History",
-    url: "/student-history",
-    icon: Search,
-  });
-
-
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(role)) {
-    items.push({
-      title: "Approvals",
-      url: "/approvals",
-      icon: Shield,
-    });
-  }
-
-  if (["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(role)) {
-    items.push({
-      title: "Analytics",
-      url: "/analytics",
-      icon: BarChart3,
-    });
-  }
-
-  items.push({
-    title: "Notifications",
-    url: "/notifications",
-    icon: Bell,
-  });
-
-  if (["super_admin", "principal", "school_coordinator"].includes(role)) {
-    items.push({
-      title: "Staff",
-      url: "/admin/staff",
-      icon: Users,
-    });
-    items.push({
-      title: "Students",
-      url: "/admin/students",
-      icon: GraduationCap,
-    });
-  }
-
-  if (["super_admin"].includes(role)) {
-    items.push({
-      title: "Schools",
-      url: "/admin/schools",
-      icon: SchoolIcon,
-    });
-  }
-
-  if (["super_admin", "school_coordinator"].includes(role)) {
-    items.push({
-      title: "Settings",
-      url: "/admin/settings",
-      icon: Settings,
-    });
-  }
-
-  return items;
+interface NavItem {
+  title: string;
+  url: string;
+  icon: any;
+  pageKey: string;
 }
+
+const ALL_NAV_ITEMS: NavItem[] = [
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, pageKey: "dashboard" },
+  { title: "All Campuses", url: "/directorate", icon: Building2, pageKey: "directorate" },
+  { title: "New Case", url: "/cases/new", icon: FileText, pageKey: "cases.new" },
+  { title: "Cases", url: "/cases", icon: ClipboardList, pageKey: "cases" },
+  { title: "Student History", url: "/student-history", icon: Search, pageKey: "student_history" },
+  { title: "Approvals", url: "/approvals", icon: Shield, pageKey: "approvals" },
+  { title: "Analytics", url: "/analytics", icon: BarChart3, pageKey: "analytics" },
+  { title: "Notifications", url: "/notifications", icon: Bell, pageKey: "notifications" },
+  { title: "Meetings", url: "/meetings", icon: Calendar, pageKey: "meetings" },
+  { title: "Staff", url: "/admin/staff", icon: Users, pageKey: "admin.staff" },
+  { title: "Students", url: "/admin/students", icon: GraduationCap, pageKey: "admin.students" },
+  { title: "Schools", url: "/admin/schools", icon: SchoolIcon, pageKey: "admin.schools" },
+  { title: "Settings", url: "/admin/settings", icon: Settings, pageKey: "admin.settings" },
+  { title: "Roles & Permissions", url: "/admin/roles", icon: UserCog, pageKey: "admin.roles" },
+];
 
 export function AppSidebar() {
   const [location] = useLocation();
@@ -157,9 +90,21 @@ export function AppSidebar() {
     enabled: !!user,
   });
 
+  const { data: allowedPages } = useQuery<string[]>({
+    queryKey: ["/api/permissions/my-pages"],
+    enabled: !!profile,
+  });
+
   const role = profile?.role || "teacher";
   const isCrossCampus = role === "super_admin" && !profile?.schoolId;
-  const navItems = getNavItems(role, isCrossCampus);
+
+  const navItems = ALL_NAV_ITEMS.filter((item) => {
+    if (!allowedPages) return false;
+
+    if (item.pageKey === "directorate" && !isCrossCampus) return false;
+
+    return allowedPages.includes(item.pageKey);
+  });
 
   const initials = user
     ? (user.fullName || "U")[0].toUpperCase()

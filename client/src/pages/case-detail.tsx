@@ -109,6 +109,12 @@ export default function CaseDetail() {
   const [minutesText, setMinutesText] = useState("");
   const [editingMinutesMeetingId, setEditingMinutesMeetingId] = useState<number | null>(null);
 
+  const [interventionType, setInterventionType] = useState("counseling_session");
+  const [interventionDesc, setInterventionDesc] = useState("");
+  const [interventionOutcome, setInterventionOutcome] = useState("");
+  const [interventionFollowUp, setInterventionFollowUp] = useState("");
+  const [showInterventionForm, setShowInterventionForm] = useState(false);
+
   const { data: profile } = useQuery<StaffProfile>({
     queryKey: ["/api/staff/me"],
     enabled: !!user,
@@ -132,6 +138,38 @@ export default function CaseDetail() {
   }>({
     queryKey: ["/api/cases", caseId],
     enabled: !!caseId,
+  });
+
+  const { data: interventionsList } = useQuery<any[]>({
+    queryKey: ["/api/cases", caseId, "interventions"],
+    enabled: !!caseId,
+    queryFn: async () => {
+      const res = await fetch(`/api/cases/${caseId}/interventions`);
+      if (!res.ok) throw new Error("Failed to fetch interventions");
+      return res.json();
+    },
+  });
+
+  const addInterventionMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", `/api/cases/${caseId}/interventions`, {
+        interventionType,
+        description: interventionDesc,
+        outcome: interventionOutcome || null,
+        followUpDate: interventionFollowUp || null,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Intervention documented" });
+      setInterventionDesc("");
+      setInterventionOutcome("");
+      setInterventionFollowUp("");
+      setShowInterventionForm(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId, "interventions"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
   });
 
   const addActionMutation = useMutation({
@@ -697,6 +735,131 @@ export default function CaseDetail() {
               </CardContent>
             </Card>
           )}
+
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <ClipboardCheck className="h-4 w-4" /> Interventions ({interventionsList?.length || 0})
+                </CardTitle>
+                {isCounselor && !["approved", "closed"].includes(c.status) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowInterventionForm(!showInterventionForm)}
+                    data-testid="button-add-intervention"
+                  >
+                    <Plus className="h-3 w-3 mr-1" /> Document Intervention
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {showInterventionForm && (
+                <div className="space-y-3 mb-4 p-4 rounded-md border bg-muted/20">
+                  <div>
+                    <label className="text-sm font-medium text-foreground">Intervention Type</label>
+                    <Select value={interventionType} onValueChange={setInterventionType}>
+                      <SelectTrigger className="mt-1" data-testid="select-intervention-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="counseling_session">Counseling Session</SelectItem>
+                        <SelectItem value="behavioral_contract">Behavioral Contract</SelectItem>
+                        <SelectItem value="mentoring">Mentoring</SelectItem>
+                        <SelectItem value="conflict_resolution">Conflict Resolution</SelectItem>
+                        <SelectItem value="academic_support">Academic Support</SelectItem>
+                        <SelectItem value="parent_conference">Parent Conference</SelectItem>
+                        <SelectItem value="peer_mediation">Peer Mediation</SelectItem>
+                        <SelectItem value="referral">External Referral</SelectItem>
+                        <SelectItem value="follow_up">Follow-up Check</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-foreground">Description</label>
+                    <Textarea
+                      value={interventionDesc}
+                      onChange={(e) => setInterventionDesc(e.target.value)}
+                      placeholder="Describe the intervention conducted..."
+                      className="mt-1 min-h-[100px]"
+                      data-testid="textarea-intervention-desc"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-foreground">Outcome (optional)</label>
+                    <Textarea
+                      value={interventionOutcome}
+                      onChange={(e) => setInterventionOutcome(e.target.value)}
+                      placeholder="What was the result or outcome..."
+                      className="mt-1"
+                      data-testid="textarea-intervention-outcome"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium text-foreground">Follow-up Date (optional)</label>
+                    <Input
+                      type="datetime-local"
+                      value={interventionFollowUp}
+                      onChange={(e) => setInterventionFollowUp(e.target.value)}
+                      className="mt-1"
+                      data-testid="input-intervention-followup"
+                    />
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <Button
+                      onClick={() => addInterventionMutation.mutate()}
+                      disabled={!interventionDesc || addInterventionMutation.isPending}
+                      data-testid="button-submit-intervention"
+                    >
+                      {addInterventionMutation.isPending ? "Saving..." : "Save Intervention"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => setShowInterventionForm(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {interventionsList && interventionsList.length > 0 ? (
+                <div className="space-y-3">
+                  {interventionsList.map((inv: any) => (
+                    <div key={inv.id} className="rounded-md border p-3" data-testid={`intervention-${inv.id}`}>
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
+                        <Badge variant="secondary" className="text-xs capitalize">
+                          {inv.interventionType.replace(/_/g, " ")}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          by {inv.createdByName}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {format(new Date(inv.createdAt), "MMM d, yyyy h:mm a")}
+                        </span>
+                      </div>
+                      <p className="text-sm text-foreground whitespace-pre-wrap">{inv.description}</p>
+                      {inv.outcome && (
+                        <div className="mt-2">
+                          <p className="text-xs font-medium text-muted-foreground">Outcome:</p>
+                          <p className="text-sm text-foreground">{inv.outcome}</p>
+                        </div>
+                      )}
+                      {inv.followUpDate && (
+                        <p className="text-xs text-chart-1 mt-1">
+                          Follow-up: {format(new Date(inv.followUpDate), "MMM d, yyyy")}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No interventions documented yet.</p>
+              )}
+            </CardContent>
+          </Card>
 
           {caseApprovals.length > 0 && (
             <Card>

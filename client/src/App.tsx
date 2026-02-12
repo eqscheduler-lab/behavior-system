@@ -23,6 +23,7 @@ import AdminStaffPage from "@/pages/admin-staff";
 import AdminStudentsPage from "@/pages/admin-students";
 import AdminSchoolsPage from "@/pages/admin-schools";
 import AdminSettingsPage from "@/pages/admin-settings";
+import AdminRolesPage from "@/pages/admin-roles";
 import DirectoratePage from "@/pages/directorate";
 import StudentHistoryPage from "@/pages/student-history";
 import ChangePasswordPage from "@/pages/change-password";
@@ -60,6 +61,7 @@ function AuthenticatedLayout() {
               <Route path="/admin/students" component={AdminStudentsPage} />
               <Route path="/admin/schools" component={AdminSchoolsPage} />
               <Route path="/admin/settings" component={AdminSettingsPage} />
+              <Route path="/admin/roles" component={AdminRolesPage} />
               <Route component={NotFound} />
             </Switch>
           </main>
