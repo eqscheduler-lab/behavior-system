@@ -167,9 +167,12 @@ export const meetings = pgTable("meetings", {
   caseId: integer("case_id").notNull().references(() => cases.id),
   schoolId: integer("school_id").notNull().references(() => schools.id),
   scheduledBy: varchar("scheduled_by").notNull().references(() => users.id),
+  meetingType: varchar("meeting_type", { length: 30 }).default("parent_meeting"),
   meetingDate: timestamp("meeting_date").notNull(),
   location: varchar("location", { length: 255 }),
   participants: text("participants").array(),
+  staffParticipantIds: text("staff_participant_ids").array(),
+  parentEmail: varchar("parent_email", { length: 255 }),
   agenda: text("agenda"),
   minutes: text("minutes"),
   minutesSubmitted: boolean("minutes_submitted").default(false),
@@ -184,6 +187,21 @@ export const insertMeetingSchema = createInsertSchema(meetings).omit({
 });
 export type InsertMeeting = z.infer<typeof insertMeetingSchema>;
 export type Meeting = typeof meetings.$inferSelect;
+
+export const counselorAssignments = pgTable("counselor_assignments", {
+  id: serial("id").primaryKey(),
+  schoolId: integer("school_id").notNull().references(() => schools.id),
+  counselorUserId: varchar("counselor_user_id").notNull().references(() => users.id),
+  grade: varchar("grade", { length: 20 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCounselorAssignmentSchema = createInsertSchema(counselorAssignments).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertCounselorAssignment = z.infer<typeof insertCounselorAssignmentSchema>;
+export type CounselorAssignment = typeof counselorAssignments.$inferSelect;
 
 export const approvals = pgTable("approvals", {
   id: serial("id").primaryKey(),
