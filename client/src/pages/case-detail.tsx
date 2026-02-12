@@ -111,6 +111,8 @@ export default function CaseDetail() {
     actions: CaseAction[];
     meetings: Meeting[];
     approvals: Approval[];
+    reporterName: string;
+    reporterRole: string;
   }>({
     queryKey: ["/api/cases", caseId],
     enabled: !!caseId,
@@ -255,7 +257,7 @@ export default function CaseDetail() {
     );
   }
 
-  const { case: c, student, actions, meetings, approvals: caseApprovals } = caseData;
+  const { case: c, student, actions, meetings, approvals: caseApprovals, reporterName, reporterRole } = caseData;
   const role = profile?.role || "teacher";
   const isCounselor = role === "counselor";
   const isManagement = ["principal", "vp_academic", "vp_operations", "super_admin"].includes(role);
@@ -674,6 +676,28 @@ export default function CaseDetail() {
                   <User className="mr-1 h-3 w-3" /> View Student Portfolio
                 </Button>
               </Link>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <User className="h-4 w-4" /> Reported By
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <div>
+                <span className="text-muted-foreground">Name: </span>
+                <span className="font-medium text-foreground" data-testid="text-reporter-name">
+                  {reporterName}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Role: </span>
+                <span className="font-medium text-foreground capitalize" data-testid="text-reporter-role">
+                  {reporterRole.replace(/_/g, " ")}
+                </span>
+              </div>
             </CardContent>
           </Card>
 

@@ -244,6 +244,8 @@ export async function registerRoutes(
       const actions = await storage.getCaseActions(caseId);
       const caseMeetings = await storage.getMeetingsByCase(caseId);
       const caseApprovals = await storage.getApprovals(caseId);
+      const creator = await storage.getUser(c.createdBy);
+      const creatorProfile = await storage.getStaffProfile(c.createdBy);
 
       res.json({
         case: c,
@@ -251,6 +253,8 @@ export async function registerRoutes(
         actions,
         meetings: caseMeetings,
         approvals: caseApprovals,
+        reporterName: creator?.fullName || "Unknown",
+        reporterRole: creatorProfile?.role || "unknown",
       });
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -558,6 +562,8 @@ export async function registerRoutes(
       const caseMeetings = await storage.getMeetingsByCase(caseId);
       const caseApprovals = await storage.getApprovals(caseId);
       const school = await storage.getSchool(c.schoolId);
+      const reportCreator = await storage.getUser(c.createdBy);
+      const reportCreatorProfile = await storage.getStaffProfile(c.createdBy);
 
       const verificationData = JSON.stringify({
         ticketId: c.ticketId,
@@ -570,7 +576,11 @@ export async function registerRoutes(
       });
       const qrDataUrl = await QRCode.toDataURL(verificationData, { width: 120, margin: 1 });
 
-      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl);
+      const reporterInfo = {
+        name: reportCreator?.fullName || "Unknown",
+        role: reportCreatorProfile?.role || "unknown",
+      };
+      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl, reporterInfo);
 
       res.setHeader("Content-Type", "text/html");
       res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
@@ -1418,6 +1428,7 @@ function generatePDFReport(
   caseMeetings: any[],
   caseApprovals: any[],
   qrDataUrl?: string,
+  reporter?: { name: string; role: string },
 ): string {
   const formatDate = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A";
 
@@ -1472,6 +1483,7 @@ function generatePDFReport(
       <div class="field"><div class="field-label">Status</div><div class="field-value"><span class="badge badge-${c.status === "closed" ? "closed" : "open"}">${c.status === "pending_academic_approval" ? "VP Operations Review" : c.status.replace(/_/g, " ")}</span></div></div>
       <div class="field"><div class="field-label">Type</div><div class="field-value">${c.caseType}</div></div>
       <div class="field"><div class="field-label">Severity</div><div class="field-value"><span class="badge badge-severity-${c.severity}">${c.severity}</span></div></div>
+      <div class="field"><div class="field-label">Reported By</div><div class="field-value">${reporter?.name || "Unknown"}${reporter?.role ? ` (${reporter.role.replace(/_/g, " ")})` : ""}</div></div>
       <div class="field"><div class="field-label">Created</div><div class="field-value">${formatDate(c.createdAt)}</div></div>
       <div class="field"><div class="field-label">Closed</div><div class="field-value">${formatDate(c.closedAt)}</div></div>
     </div>
