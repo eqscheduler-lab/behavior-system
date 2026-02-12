@@ -108,11 +108,13 @@ export default function CaseDetail() {
   const { data: caseData, isLoading } = useQuery<{
     case: Case;
     student: Student;
-    actions: CaseAction[];
+    actions: (CaseAction & { actionByName?: string; actionByRole?: string })[];
     meetings: Meeting[];
     approvals: Approval[];
     reporterName: string;
     reporterRole: string;
+    counselorName: string | null;
+    counselorRole: string | null;
   }>({
     queryKey: ["/api/cases", caseId],
     enabled: !!caseId,
@@ -257,7 +259,7 @@ export default function CaseDetail() {
     );
   }
 
-  const { case: c, student, actions, meetings, approvals: caseApprovals, reporterName, reporterRole } = caseData;
+  const { case: c, student, actions, meetings, approvals: caseApprovals, reporterName, reporterRole, counselorName, counselorRole } = caseData;
   const role = profile?.role || "teacher";
   const isCounselor = role === "counselor";
   const isManagement = ["principal", "vp_academic", "vp_operations", "super_admin"].includes(role);
@@ -489,13 +491,18 @@ export default function CaseDetail() {
                 <div className="divide-y">
                   {actions.map((a) => (
                     <div key={a.id} className="px-6 py-4">
-                      <div className="flex items-center gap-2 mb-2">
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
                         <Badge variant="secondary" className="text-xs capitalize">
                           {a.actionType.replace(/_/g, " ")}
                         </Badge>
                         <span className="text-xs text-muted-foreground">
                           {a.createdAt ? format(new Date(a.createdAt), "MMM d, yyyy h:mm a") : ""}
                         </span>
+                        {a.actionByName && (
+                          <span className="text-xs text-muted-foreground" data-testid={`text-action-by-${a.id}`}>
+                            by {a.actionByName}{a.actionByRole ? ` (${a.actionByRole.replace(/_/g, " ")})` : ""}
+                          </span>
+                        )}
                       </div>
                       <p className="text-sm text-foreground">{a.notes}</p>
                       {a.recommendations && (
@@ -542,50 +549,62 @@ export default function CaseDetail() {
                       {m.agenda && (
                         <p className="text-xs text-muted-foreground mb-2">Agenda: {m.agenda}</p>
                       )}
-                      {m.minutes ? (
-                        <div className="mt-2 p-3 rounded-md bg-muted/30">
-                          <p className="text-xs font-medium text-muted-foreground mb-1">Meeting Minutes:</p>
-                          <p className="text-sm text-foreground">{m.minutes}</p>
-                        </div>
-                      ) : isCounselor && c.status !== "closed" ? (
-                        <div className="mt-2">
-                          {editingMinutesMeetingId === m.id ? (
-                            <div className="space-y-2">
-                              <Textarea
-                                value={minutesText}
-                                onChange={(e) => setMinutesText(e.target.value)}
-                                placeholder="Record the meeting minutes here..."
-                                className="min-h-[80px] resize-none"
-                                data-testid={`textarea-minutes-${m.id}`}
-                              />
-                              <div className="flex gap-2">
-                                <Button
-                                  size="sm"
-                                  onClick={() => saveMinutesMutation.mutate()}
-                                  disabled={saveMinutesMutation.isPending || !minutesText.trim()}
-                                  data-testid={`button-save-minutes-${m.id}`}
-                                >
-                                  {saveMinutesMutation.isPending ? "Saving..." : "Save Minutes"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => { setEditingMinutesMeetingId(null); setMinutesText(""); }}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            </div>
-                          ) : (
+                      {editingMinutesMeetingId === m.id ? (
+                        <div className="mt-2 space-y-2">
+                          <Textarea
+                            value={minutesText}
+                            onChange={(e) => setMinutesText(e.target.value)}
+                            placeholder={"Attendees:\n- \n\nKey Discussion Points:\n- \n\nAction Items:\n- \n\nNext Steps:\n- "}
+                            className="min-h-[160px] resize-none font-mono text-xs"
+                            data-testid={`textarea-minutes-${m.id}`}
+                          />
+                          <p className="text-xs text-muted-foreground">Use structured sections: Attendees, Key Discussion Points, Action Items, Next Steps</p>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              onClick={() => saveMinutesMutation.mutate()}
+                              disabled={saveMinutesMutation.isPending || !minutesText.trim()}
+                              data-testid={`button-save-minutes-${m.id}`}
+                            >
+                              {saveMinutesMutation.isPending ? "Saving..." : m.minutes ? "Update Minutes" : "Save Minutes"}
+                            </Button>
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => { setEditingMinutesMeetingId(m.id); setMinutesText(m.minutes || ""); }}
-                              data-testid={`button-record-minutes-${m.id}`}
+                              onClick={() => { setEditingMinutesMeetingId(null); setMinutesText(""); }}
                             >
-                              <MessageSquare className="mr-1 h-3 w-3" /> Record Minutes
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      ) : m.minutes ? (
+                        <div className="mt-2">
+                          <div className="p-3 rounded-md bg-muted/30">
+                            <p className="text-xs font-medium text-muted-foreground mb-1">Meeting Minutes:</p>
+                            <p className="text-sm text-foreground whitespace-pre-wrap">{m.minutes}</p>
+                          </div>
+                          {isCounselor && !["pending_academic_approval", "approved", "closed"].includes(c.status) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-2"
+                              onClick={() => { setEditingMinutesMeetingId(m.id); setMinutesText(m.minutes || ""); }}
+                              data-testid={`button-edit-minutes-${m.id}`}
+                            >
+                              <FileText className="mr-1 h-3 w-3" /> Edit Minutes
                             </Button>
                           )}
+                        </div>
+                      ) : isCounselor && !["pending_academic_approval", "approved", "closed"].includes(c.status) ? (
+                        <div className="mt-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => { setEditingMinutesMeetingId(m.id); setMinutesText(""); }}
+                            data-testid={`button-record-minutes-${m.id}`}
+                          >
+                            <MessageSquare className="mr-1 h-3 w-3" /> Record Minutes
+                          </Button>
                         </div>
                       ) : null}
                     </div>
@@ -700,6 +719,32 @@ export default function CaseDetail() {
               </div>
             </CardContent>
           </Card>
+
+          {counselorName && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <MessageSquare className="h-4 w-4" /> Assigned Counselor
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Name: </span>
+                  <span className="font-medium text-foreground" data-testid="text-counselor-name">
+                    {counselorName}
+                  </span>
+                </div>
+                {counselorRole && (
+                  <div>
+                    <span className="text-muted-foreground">Role: </span>
+                    <span className="font-medium text-foreground capitalize" data-testid="text-counselor-role">
+                      {counselorRole.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader className="pb-3">

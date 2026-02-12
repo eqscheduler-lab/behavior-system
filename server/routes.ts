@@ -247,14 +247,37 @@ export async function registerRoutes(
       const creator = await storage.getUser(c.createdBy);
       const creatorProfile = await storage.getStaffProfile(c.createdBy);
 
+      const actionUserIds = [...new Set(actions.map((a: any) => a.actionBy))];
+      const actionUsers: Record<string, { name: string; role: string }> = {};
+      for (const uid of actionUserIds) {
+        const u = await storage.getUser(uid);
+        const p = await storage.getStaffProfile(uid);
+        actionUsers[uid] = { name: u?.fullName || "Unknown", role: p?.role || "unknown" };
+      }
+
+      let counselorName = null;
+      let counselorRole = null;
+      if (c.assignedCounselorId) {
+        const counselorUser = await storage.getUser(c.assignedCounselorId);
+        const counselorProfile = await storage.getStaffProfile(c.assignedCounselorId);
+        counselorName = counselorUser?.fullName || "Unknown";
+        counselorRole = counselorProfile?.role || "counselor";
+      }
+
       res.json({
         case: c,
         student,
-        actions,
+        actions: actions.map((a: any) => ({
+          ...a,
+          actionByName: actionUsers[a.actionBy]?.name || "Unknown",
+          actionByRole: actionUsers[a.actionBy]?.role || "unknown",
+        })),
         meetings: caseMeetings,
         approvals: caseApprovals,
         reporterName: creator?.fullName || "Unknown",
         reporterRole: creatorProfile?.role || "unknown",
+        counselorName,
+        counselorRole,
       });
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
@@ -580,7 +603,25 @@ export async function registerRoutes(
         name: reportCreator?.fullName || "Unknown",
         role: reportCreatorProfile?.role || "unknown",
       };
-      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl, reporterInfo);
+
+      let counselorInfo: { name: string; role: string } | undefined;
+      if (c.assignedCounselorId) {
+        const counselorUser = await storage.getUser(c.assignedCounselorId);
+        const counselorProfile = await storage.getStaffProfile(c.assignedCounselorId);
+        counselorInfo = {
+          name: counselorUser?.fullName || "Unknown",
+          role: counselorProfile?.role || "counselor",
+        };
+      }
+
+      const actionUserIds = [...new Set(actions.map((a: any) => a.actionBy))];
+      const actionUsers: Record<string, string> = {};
+      for (const uid of actionUserIds) {
+        const u = await storage.getUser(uid);
+        actionUsers[uid] = u?.fullName || "Unknown";
+      }
+
+      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl, reporterInfo, counselorInfo, actionUsers);
 
       res.setHeader("Content-Type", "text/html");
       res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
@@ -672,6 +713,14 @@ export async function registerRoutes(
       const meetingId = parseInt(req.params.id);
       const { minutes } = req.body;
 
+      const meeting = await storage.getMeeting(meetingId);
+      if (!meeting) return res.status(404).json({ message: "Meeting not found" });
+
+      const relatedCase = await storage.getCase(meeting.caseId);
+      if (relatedCase && ["pending_academic_approval", "approved", "closed"].includes(relatedCase.status)) {
+        return res.status(403).json({ message: "Minutes cannot be edited after the case has been submitted for VP Operations review" });
+      }
+
       const updated = await storage.updateMeeting(meetingId, {
         minutes,
         minutesSubmitted: true,
@@ -680,7 +729,7 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         userId,
-        action: "submit_minutes",
+        action: meeting.minutesSubmitted ? "edit_minutes" : "submit_minutes",
         entityType: "meeting",
         entityId: String(meetingId),
       });
@@ -1449,6 +1498,8 @@ function generatePDFReport(
   caseApprovals: any[],
   qrDataUrl?: string,
   reporter?: { name: string; role: string },
+  counselor?: { name: string; role: string },
+  actionUsers?: Record<string, string>,
 ): string {
   const formatDate = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A";
 
@@ -1461,6 +1512,9 @@ function generatePDFReport(
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'Segoe UI', system-ui, sans-serif; color: #1a1a1a; padding: 40px; max-width: 800px; margin: 0 auto; font-size: 14px; line-height: 1.5; }
+    .confidential-banner { background: #dc2626; color: white; text-align: center; padding: 8px 16px; font-size: 13px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 24px; border-radius: 4px; }
+    @media screen { .confidential-banner { display: none; } }
+    @media print { .confidential-banner { display: block !important; } }
     .header { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 30px; }
     .header h1 { font-size: 24px; color: #2563eb; }
     .header .meta { color: #666; font-size: 12px; margin-top: 4px; }
@@ -1481,7 +1535,11 @@ function generatePDFReport(
     .timeline-item { padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
     .timeline-item:last-child { border-bottom: none; }
     .timeline-date { font-size: 12px; color: #666; }
+    .timeline-by { font-size: 12px; color: #444; font-weight: 500; }
     .description { background: #f9fafb; padding: 12px; border-radius: 6px; margin-top: 8px; }
+    .minutes-section { margin-top: 8px; background: #f0f9ff; padding: 12px; border-radius: 6px; border-left: 3px solid #2563eb; }
+    .minutes-section h4 { font-size: 13px; font-weight: 600; color: #2563eb; margin-bottom: 6px; }
+    .minutes-section p { margin-bottom: 4px; white-space: pre-wrap; }
     .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; color: #999; font-size: 11px; }
     @media print { body { padding: 20px; } .no-print { display: none; } }
     .print-btn { position: fixed; top: 20px; right: 20px; background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
@@ -1489,6 +1547,7 @@ function generatePDFReport(
   </style>
 </head>
 <body>
+  <div class="confidential-banner">CONFIDENTIAL</div>
   <button class="print-btn no-print" onclick="window.print()">Print / Save PDF</button>
   <div class="header">
     <div class="school-name">${school.name}</div>
@@ -1504,6 +1563,7 @@ function generatePDFReport(
       <div class="field"><div class="field-label">Type</div><div class="field-value">${c.caseType}</div></div>
       <div class="field"><div class="field-label">Severity</div><div class="field-value"><span class="badge badge-severity-${c.severity}">${c.severity}</span></div></div>
       <div class="field"><div class="field-label">Reported By</div><div class="field-value">${reporter?.name || "Unknown"}${reporter?.role ? ` (${reporter.role.replace(/_/g, " ")})` : ""}</div></div>
+      ${counselor ? `<div class="field"><div class="field-label">Assigned Counselor</div><div class="field-value">${counselor.name} (${counselor.role.replace(/_/g, " ")})</div></div>` : ""}
       <div class="field"><div class="field-label">Created</div><div class="field-value">${formatDate(c.createdAt)}</div></div>
       <div class="field"><div class="field-label">Closed</div><div class="field-value">${formatDate(c.closedAt)}</div></div>
     </div>
@@ -1529,6 +1589,7 @@ function generatePDFReport(
     ${actions.map((a) => `
     <div class="timeline-item">
       <div class="timeline-date">${formatDate(a.createdAt)} | ${a.actionType.replace(/_/g, " ")}</div>
+      <div class="timeline-by">By: ${actionUsers?.[a.actionBy] || "Unknown"}</div>
       <div>${a.notes}</div>
       ${a.recommendations ? `<div style="color: #666; font-style: italic; margin-top: 4px;">Recommendation: ${a.recommendations}</div>` : ""}
     </div>`).join("")}
@@ -1540,8 +1601,9 @@ function generatePDFReport(
     ${caseMeetings.map((m) => `
     <div class="timeline-item">
       <div class="timeline-date">${formatDate(m.meetingDate)} | ${m.location || "N/A"} | Status: ${m.status}</div>
-      ${m.agenda ? `<div>Agenda: ${m.agenda}</div>` : ""}
-      ${m.minutes ? `<div style="margin-top: 4px; background: #f9fafb; padding: 8px; border-radius: 4px;">Minutes: ${m.minutes}</div>` : ""}
+      ${m.participants && m.participants.length > 0 ? `<div style="font-size: 12px; color: #666;">Participants: ${m.participants.join(", ")}</div>` : ""}
+      ${m.agenda ? `<div style="font-size: 13px;">Agenda: ${m.agenda}</div>` : ""}
+      ${m.minutes ? `<div class="minutes-section"><h4>Meeting Minutes</h4><p>${m.minutes}</p></div>` : ""}
     </div>`).join("")}
   </div>` : ""}
 
@@ -1567,7 +1629,7 @@ function generatePDFReport(
       </div>
     </div>` : ""}
     <p>This report was auto-generated by ${school.name} BehaviorTrack System.</p>
-    <p>Confidential - For authorized school personnel only.</p>
+    <p style="color: #dc2626; font-weight: 600;">CONFIDENTIAL - For authorized school personnel only.</p>
   </div>
 </body>
 </html>`;
