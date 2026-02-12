@@ -1,7 +1,7 @@
 # BehaviorTrack - Student Behavior Management System
 
 ## Overview
-Enterprise-grade, multi-tenant Student Behavior Management System with comprehensive RBAC, automated case workflows, parent meeting scheduling, PDF reports, analytics dashboards, and audit logging. Features custom username/password authentication with bcrypt hashing and multi-campus isolation with a directorate role for cross-campus oversight.
+Enterprise-grade, multi-tenant Student Behavior Management System with comprehensive RBAC, automated case workflows, parent meeting scheduling, PDF reports, analytics dashboards, and audit logging. Features custom username/password authentication with bcrypt hashing and multi-campus isolation with super_admin cross-campus oversight (null schoolId = cross-campus access).
 
 ## Tech Stack
 - **Frontend**: React 18, Vite, TailwindCSS, shadcn/ui, Recharts, wouter, TanStack Query
@@ -12,14 +12,14 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 ## Architecture
 - `shared/schema.ts` - Drizzle schema with all entity types
 - `shared/models/auth.ts` - Auth-related tables (users with username/passwordHash/fullName, sessions)
-- `server/routes.ts` - All API endpoints (directorate-aware)
-- `server/storage.ts` - DatabaseStorage class with directorate cross-campus methods
-- `server/seed.ts` - Seed data (3 schools, 12 students, 8 users, 6 escalation rules)
+- `server/routes.ts` - All API endpoints (cross-campus aware via null schoolId)
+- `server/storage.ts` - DatabaseStorage class with cross-campus methods
+- `server/seed.ts` - Seed data (3 schools, 12 students, 10 users, 6 escalation rules)
 - `server/replit_integrations/auth/` - Custom auth module (login, logout, session, middleware)
 - `client/src/App.tsx` - Root with routing, sidebar, theme provider
 - `client/src/components/app-sidebar.tsx` - Role-based navigation with logout
 - `client/src/components/dashboards/` - Role-specific dashboard views
-- `client/src/pages/` - All page components including directorate and student-history
+- `client/src/pages/` - All page components including cross-campus overview and student-history
 
 ## Database Entities
 - schools, users, sessions, staff_profiles, students
@@ -27,14 +27,15 @@ Enterprise-grade, multi-tenant Student Behavior Management System with comprehen
 - audit_logs, escalation_rules, notifications
 
 ## RBAC Roles
-- super_admin, principal, vp_academic, vp_operations, school_coordinator, teacher, counselor, directorate
-- Directorate has null schoolId and cross-campus access to all data
+- super_admin, principal, vp_academic, vp_operations, school_coordinator, teacher, counselor
+- super_admin with null schoolId = cross-campus access to all data (the "directorate" account)
+- super_admin with a schoolId = school-level super admin
 - School Coordinator acts as school-level admin: manages staff, students, settings, approvals, and analytics for their assigned school
 
 ## Multi-Campus Architecture
 - 3 Schools: Greenfield International Academy, Riverside Campus, Hilltop Preparatory School
 - Each school operates independently with its own students, staff, and cases
-- Directorate role has system-wide access with per-school and overall analytics
+- Cross-campus super_admin (null schoolId) has system-wide access with per-school and overall analytics
 
 ## Case Workflow
 Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Review -> Approved -> Closed
@@ -56,7 +57,7 @@ Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Rev
 - GET/POST /api/admin/staff, /api/admin/students, /api/admin/schools
 - GET/POST /api/admin/escalation-rules
 - GET /api/analytics, /api/cases/stats, /api/management/stats, /api/admin/stats
-- GET /api/directorate/per-school-analytics
+- GET /api/cross-campus/per-school-analytics
 
 ## Seed Data / Demo Credentials
 - admin / Man@4546161 (super_admin at Greenfield)
@@ -64,7 +65,7 @@ Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Rev
 - counselor / counselor123 (counselor at Greenfield)
 - principal / principal123 (principal at Greenfield)
 - coordinator / coordinator123 (school_coordinator at Greenfield)
-- directorate / directorate123 (directorate - cross-campus)
+- directorate / directorate123 (super_admin - cross-campus, null schoolId)
 - teacher2 / teacher123 (teacher at Riverside)
 - counselor2 / counselor123 (counselor at Riverside)
 - principal2 / principal123 (principal at Riverside)
