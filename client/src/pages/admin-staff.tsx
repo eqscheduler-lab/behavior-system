@@ -39,6 +39,7 @@ import {
 import { Plus, Search, Users, MoreVertical, Pencil, Trash2, KeyRound, Upload, FileSpreadsheet, CheckCircle, XCircle, Download } from "lucide-react";
 import { useState, useRef } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import type { StaffProfile } from "@shared/schema";
 
 interface StaffWithUser {
   id: number;
@@ -50,6 +51,7 @@ interface StaffWithUser {
   username: string;
   email: string | null;
   fullName: string | null;
+  schoolName?: string;
 }
 
 const roleLabels: Record<string, string> = {
@@ -72,7 +74,7 @@ const roleColors: Record<string, string> = {
   counselor: "bg-primary/10 text-primary",
 };
 
-const emptyForm = { username: "", email: "", fullName: "", role: "teacher", staffId: "", department: "" };
+const emptyForm = { username: "", email: "", fullName: "", role: "teacher", staffId: "", department: "", schoolId: "" };
 
 export default function AdminStaffPage() {
   const { toast } = useToast();
@@ -85,6 +87,15 @@ export default function AdminStaffPage() {
 
   const { data: staff, isLoading } = useQuery<StaffWithUser[]>({
     queryKey: ["/api/admin/staff"],
+  });
+
+  const { data: profile } = useQuery<StaffProfile>({
+    queryKey: ["/api/staff/me"],
+  });
+
+  const { data: schools } = useQuery<{ id: number; name: string; location: string | null }[]>({
+    queryKey: ["/api/admin/schools"],
+    enabled: profile?.role === "directorate",
   });
 
   const addMutation = useMutation({
@@ -161,7 +172,8 @@ export default function AdminStaffPage() {
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/admin/staff/bulk-import", {
+      const importUrl = form.schoolId ? `/api/admin/staff/bulk-import?schoolId=${form.schoolId}` : "/api/admin/staff/bulk-import";
+      const res = await fetch(importUrl, {
         method: "POST",
         credentials: "include",
         body: formData,
@@ -208,6 +220,7 @@ export default function AdminStaffPage() {
       role: s.role,
       staffId: s.staffId,
       department: s.department || "",
+      schoolId: "",
     });
     setEditStaff(s);
   };
@@ -225,6 +238,21 @@ export default function AdminStaffPage() {
 
   const renderStaffForm = (isEdit: boolean) => (
     <div className="space-y-4 pt-2">
+      {!isEdit && profile?.role === "directorate" && schools && schools.length > 0 && (
+        <div>
+          <label className="text-sm font-medium">School</label>
+          <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>
+            <SelectTrigger className="mt-1" data-testid="select-staff-school">
+              <SelectValue placeholder="Select school" />
+            </SelectTrigger>
+            <SelectContent>
+              {schools.map((sch: any) => (
+                <SelectItem key={sch.id} value={String(sch.id)} data-testid={`option-school-${sch.id}`}>{sch.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <div>
         <label className="text-sm font-medium">Username</label>
         <Input value={form.username} onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))} placeholder="jsmith" className="mt-1" data-testid="input-staff-username" />
@@ -262,7 +290,7 @@ export default function AdminStaffPage() {
       </div>
       <Button
         onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId))}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || (!isEdit && (!form.username || !form.email || !form.staffId)) || (!isEdit && profile?.role === "directorate" && !form.schoolId)}
         className="w-full"
         data-testid="button-save-staff"
       >
@@ -374,6 +402,11 @@ export default function AdminStaffPage() {
                   {s.department && (
                     <span className="text-xs text-muted-foreground hidden sm:block">
                       {s.department}
+                    </span>
+                  )}
+                  {s.schoolName && (
+                    <span className="text-xs text-muted-foreground hidden sm:block">
+                      {s.schoolName}
                     </span>
                   )}
                   <DropdownMenu>

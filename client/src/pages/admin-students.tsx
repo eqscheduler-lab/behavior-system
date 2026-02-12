@@ -39,11 +39,11 @@ import {
 } from "@/components/ui/select";
 import { Plus, Search, GraduationCap, Users, BookOpen, MoreVertical, Pencil, Trash2, Upload, FileSpreadsheet, CheckCircle, XCircle, Download } from "lucide-react";
 import { useState, useMemo, useRef } from "react";
-import type { Student } from "@shared/schema";
+import type { Student, StaffProfile } from "@shared/schema";
 
 const emptyForm = {
   studentId: "", fullName: "", grade: "", classSection: "",
-  academicYear: "2025-2026", parentEmail: "", parentPhone: "",
+  academicYear: "2025-2026", parentEmail: "", parentPhone: "", schoolId: "",
 };
 
 function StudentRow({ s, onEdit, onDelete }: { s: Student; onEdit: (s: Student) => void; onDelete: (s: Student) => void }) {
@@ -54,7 +54,7 @@ function StudentRow({ s, onEdit, onDelete }: { s: Student; onEdit: (s: Student) 
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-foreground">{s.fullName}</p>
-        <p className="text-xs text-muted-foreground">{s.studentId} · Grade {s.grade} · Section {s.classSection}</p>
+        <p className="text-xs text-muted-foreground">{s.studentId}{(s as any).schoolName ? ` · ${(s as any).schoolName}` : ""} · Grade {s.grade} · Section {s.classSection}</p>
       </div>
       <Badge className={`text-xs ${s.status === "active" ? "bg-chart-2/10 text-chart-2" : "bg-muted text-muted-foreground"}`}>
         {s.status}
@@ -106,6 +106,15 @@ export default function AdminStudentsPage() {
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
 
+  const { data: profile } = useQuery<StaffProfile>({
+    queryKey: ["/api/staff/me"],
+  });
+
+  const { data: schools } = useQuery<{ id: number; name: string; location: string | null }[]>({
+    queryKey: ["/api/admin/schools"],
+    enabled: profile?.role === "directorate",
+  });
+
   const { data: students, isLoading } = useQuery<Student[]>({
     queryKey: ["/api/admin/students"],
   });
@@ -118,7 +127,7 @@ export default function AdminStudentsPage() {
   const sectionOptions = schoolSettings?.classSections || [];
 
   const addMutation = useMutation({
-    mutationFn: async () => { await apiRequest("POST", "/api/admin/students", form); },
+    mutationFn: async () => { await apiRequest("POST", "/api/admin/students", { ...form, schoolId: form.schoolId }); },
     onSuccess: () => {
       toast({ title: "Student added" });
       setShowAdd(false);
@@ -166,7 +175,8 @@ export default function AdminStudentsPage() {
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch("/api/admin/students/bulk-import", {
+      const importUrl = form.schoolId ? `/api/admin/students/bulk-import?schoolId=${form.schoolId}` : "/api/admin/students/bulk-import";
+      const res = await fetch(importUrl, {
         method: "POST",
         credentials: "include",
         body: formData,
@@ -210,6 +220,7 @@ export default function AdminStudentsPage() {
       studentId: s.studentId, fullName: s.fullName, grade: s.grade,
       classSection: s.classSection, academicYear: s.academicYear,
       parentEmail: s.parentEmail || "", parentPhone: s.parentPhone || "",
+      schoolId: String(s.schoolId),
     });
     setEditStudent(s);
   };
@@ -238,6 +249,21 @@ export default function AdminStudentsPage() {
 
   const renderStudentForm = (isEdit: boolean) => (
     <div className="space-y-3 pt-2">
+      {!isEdit && profile?.role === "directorate" && schools && schools.length > 0 && (
+        <div>
+          <label className="text-sm font-medium">School</label>
+          <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>
+            <SelectTrigger className="mt-1" data-testid="select-student-school">
+              <SelectValue placeholder="Select school" />
+            </SelectTrigger>
+            <SelectContent>
+              {schools.map((sch: any) => (
+                <SelectItem key={sch.id} value={String(sch.id)} data-testid={`option-school-${sch.id}`}>{sch.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-sm font-medium">Student ID</label>
@@ -298,7 +324,7 @@ export default function AdminStudentsPage() {
       </div>
       <Button
         onClick={() => isEdit ? editMutation.mutate() : addMutation.mutate()}
-        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.fullName || !form.grade || !form.classSection || (!isEdit && !form.studentId)}
+        disabled={(isEdit ? editMutation.isPending : addMutation.isPending) || !form.fullName || !form.grade || !form.classSection || (!isEdit && !form.studentId) || (profile?.role === "directorate" && !form.schoolId)}
         className="w-full" data-testid="button-save-student"
       >
         {(isEdit ? editMutation.isPending : addMutation.isPending) ? "Saving..." : isEdit ? "Save Changes" : "Add Student"}
@@ -326,7 +352,22 @@ export default function AdminStudentsPage() {
                   <p className="text-sm text-muted-foreground">Upload a CSV file with student records</p>
                   <p className="text-xs text-muted-foreground">Required columns: student_id, full_name, grade, class_section</p>
                   <p className="text-xs text-muted-foreground">Optional: academic_year, parent_email, parent_phone</p>
-                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                  {profile?.role === "directorate" && schools && schools.length > 0 && (
+                  <div className="mb-3">
+                    <label className="text-sm font-medium">School</label>
+                    <Select value={form.schoolId} onValueChange={(v) => setForm((f) => ({ ...f, schoolId: v }))}>
+                      <SelectTrigger className="mt-1" data-testid="select-import-school">
+                        <SelectValue placeholder="Select school" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {schools.map((sch: any) => (
+                          <SelectItem key={sch.id} value={String(sch.id)} data-testid={`option-import-school-${sch.id}`}>{sch.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <div className="flex items-center justify-center gap-2 flex-wrap">
                     <input type="file" accept=".csv" ref={fileInputRef} onChange={handleFileSelect} className="hidden" data-testid="input-import-file" />
                     <Button onClick={() => fileInputRef.current?.click()} disabled={importMutation.isPending} data-testid="button-select-csv">
                       {importMutation.isPending ? "Importing..." : "Select CSV File"}

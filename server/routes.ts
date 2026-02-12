@@ -901,7 +901,15 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { username, email, fullName, role, staffId, department } = req.body;
+      const { username, email, fullName, role, staffId, department, schoolId: requestSchoolId } = req.body;
+
+      const targetSchoolId = profile.role === "directorate" && requestSchoolId
+        ? parseInt(requestSchoolId)
+        : profile.schoolId;
+
+      if (!targetSchoolId) {
+        return res.status(400).json({ message: "School must be selected" });
+      }
 
       if (username) {
         const { authStorage } = await import("./replit_integrations/auth/storage");
@@ -923,7 +931,7 @@ export async function registerRoutes(
 
       const newProfile = await storage.createStaffProfile({
         userId: user.id,
-        schoolId: profile.schoolId,
+        schoolId: targetSchoolId,
         staffId,
         role,
         department: department || null,
@@ -932,7 +940,7 @@ export async function registerRoutes(
 
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId: targetSchoolId,
         action: "add_staff",
         entityType: "staff_profile",
         entityId: String(newProfile.id),
@@ -1021,8 +1029,10 @@ export async function registerRoutes(
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
       if (profile.role === "directorate") {
+        const allSchools = await storage.getSchools();
+        const schoolMap = new Map(allSchools.map(s => [s.id, s.name]));
         const result = await storage.getAllStudents();
-        return res.json(result);
+        return res.json(result.map((s: any) => ({ ...s, schoolName: schoolMap.get(s.schoolId) || "Unknown" })));
       }
 
       const result = await storage.getStudents(profile.schoolId!);
@@ -1085,6 +1095,11 @@ export async function registerRoutes(
 
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
 
+      const importSchoolId = profile.role === "directorate" && req.query.schoolId
+        ? parseInt(req.query.schoolId as string)
+        : profile.schoolId;
+      if (!importSchoolId) return res.status(400).json({ message: "School must be selected for import" });
+
       const rows = parseCSV(req.file.buffer);
       if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
 
@@ -1101,7 +1116,7 @@ export async function registerRoutes(
         try {
           const student = await storage.createStudent({
             studentId: row.student_id,
-            schoolId: profile.schoolId!,
+            schoolId: importSchoolId,
             fullName: row.full_name,
             grade: row.grade,
             classSection: row.class_section,
@@ -1120,7 +1135,7 @@ export async function registerRoutes(
       const successCount = results.filter(r => r.status === "success").length;
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId: importSchoolId,
         action: "bulk_import_students",
         entityType: "student",
         entityId: "bulk",
@@ -1146,6 +1161,11 @@ export async function registerRoutes(
       if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Only administrators can perform bulk imports" });
 
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+      const staffImportSchoolId = profile.role === "directorate" && req.query.schoolId
+        ? parseInt(req.query.schoolId as string)
+        : profile.schoolId;
+      if (!staffImportSchoolId) return res.status(400).json({ message: "School must be selected for import" });
 
       const rows = parseCSV(req.file.buffer);
       if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
@@ -1186,7 +1206,7 @@ export async function registerRoutes(
 
           await storage.createStaffProfile({
             userId: user.id,
-            schoolId: profile.schoolId,
+            schoolId: staffImportSchoolId,
             staffId: row.staff_id,
             role: row.role,
             department: row.department || null,
@@ -1203,7 +1223,7 @@ export async function registerRoutes(
       const successCount = results.filter(r => r.status === "success").length;
       await storage.createAuditLog({
         userId,
-        schoolId: profile.schoolId,
+        schoolId: staffImportSchoolId,
         action: "bulk_import_staff",
         entityType: "staff_profile",
         entityId: "bulk",
