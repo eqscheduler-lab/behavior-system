@@ -276,6 +276,56 @@ export const insertNotificationSchema = createInsertSchema(notifications).omit({
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
 export type Notification = typeof notifications.$inferSelect;
 
+export const customRoles = pgTable("custom_roles", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  schoolId: integer("school_id").references(() => schools.id),
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCustomRoleSchema = createInsertSchema(customRoles).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertCustomRole = z.infer<typeof insertCustomRoleSchema>;
+export type CustomRole = typeof customRoles.$inferSelect;
+
+export const rolePermissions = pgTable("role_permissions", {
+  id: serial("id").primaryKey(),
+  roleName: varchar("role_name", { length: 100 }).notNull(),
+  pageKey: varchar("page_key", { length: 100 }).notNull(),
+  allowed: boolean("allowed").default(true),
+  schoolId: integer("school_id").references(() => schools.id),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertRolePermissionSchema = createInsertSchema(rolePermissions).omit({
+  id: true,
+  updatedAt: true,
+});
+export type InsertRolePermission = z.infer<typeof insertRolePermissionSchema>;
+export type RolePermission = typeof rolePermissions.$inferSelect;
+
+export const interventions = pgTable("interventions", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull().references(() => cases.id),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+  interventionType: varchar("intervention_type", { length: 50 }).notNull(),
+  description: text("description").notNull(),
+  outcome: text("outcome"),
+  followUpDate: timestamp("follow_up_date"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertInterventionSchema = createInsertSchema(interventions).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertIntervention = z.infer<typeof insertInterventionSchema>;
+export type Intervention = typeof interventions.$inferSelect;
+
 export const usersRelations = relations(users, ({ many }) => ({
   staffProfiles: many(staffProfiles),
   createdCases: many(cases, { relationName: "createdCases" }),

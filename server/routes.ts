@@ -9,6 +9,7 @@ import { staffProfiles } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import multer from "multer";
+import { sendMeetingNotificationEmail } from "./email";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -665,7 +666,7 @@ export async function registerRoutes(
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
 
-      const { caseId, meetingDate, location, participants, agenda } = req.body;
+      const { caseId, meetingDate, location, participants, agenda, meetingType, staffParticipantIds, parentEmail } = req.body;
 
       const c = await storage.getCase(caseId);
       const schoolId = c?.schoolId || profile.schoolId!;
@@ -674,25 +675,104 @@ export async function registerRoutes(
         caseId,
         schoolId,
         scheduledBy: userId,
+        meetingType: meetingType || "parent_meeting",
         meetingDate: new Date(meetingDate),
         location: location || null,
         participants: participants || null,
+        staffParticipantIds: staffParticipantIds || null,
+        parentEmail: parentEmail || null,
         agenda: agenda || null,
         minutes: null,
         status: "scheduled",
       });
 
+      const schedulerUser = await storage.getUser(userId);
+      const schedulerName = schedulerUser?.fullName || "School Counselor";
+      const formattedDate = new Date(meetingDate).toLocaleString("en-US", {
+        dateStyle: "full",
+        timeStyle: "short",
+      });
+
       if (c) {
         const student = await storage.getStudent(c.studentId);
-        if (student?.parentEmail) {
+        if (student?.parentEmail || parentEmail) {
+          const targetEmail = parentEmail || student?.parentEmail;
           await storage.createNotification({
             schoolId,
-            recipientEmail: student.parentEmail,
+            recipientEmail: targetEmail!,
             subject: `Meeting Scheduled - ${c.ticketId}`,
-            body: `A parent meeting has been scheduled for ${new Date(meetingDate).toLocaleDateString()} at ${location || "School"}.`,
+            body: `A ${meetingType === "student_meeting" ? "student" : "parent"} meeting has been scheduled for ${formattedDate} at ${location || "School"}.`,
             type: "meeting_scheduled",
             relatedCaseId: caseId,
           });
+
+          sendMeetingNotificationEmail({
+            recipientEmail: targetEmail!,
+            recipientName: "Parent/Guardian",
+            caseTicketId: c.ticketId,
+            caseTitle: c.title,
+            meetingDate: formattedDate,
+            meetingLocation: location,
+            meetingType: meetingType || "parent_meeting",
+            scheduledByName: schedulerName,
+            agenda,
+          }).catch((err) => console.error("Email send failed:", err));
+        }
+
+        if (staffParticipantIds && Array.isArray(staffParticipantIds)) {
+          for (const staffId of staffParticipantIds) {
+            const staffUser = await storage.getUser(staffId);
+            if (staffUser) {
+              await storage.createNotification({
+                schoolId,
+                recipientId: staffId,
+                subject: `Meeting Invitation - Case ${c.ticketId}: ${c.title}`,
+                body: `You have been invited to a ${meetingType === "student_meeting" ? "student" : "parent"} meeting on ${formattedDate} at ${location || "School"}.`,
+                type: "meeting_invitation",
+                relatedCaseId: caseId,
+              });
+
+              if (staffUser.email) {
+                sendMeetingNotificationEmail({
+                  recipientEmail: staffUser.email,
+                  recipientName: staffUser.fullName || "Staff Member",
+                  caseTicketId: c.ticketId,
+                  caseTitle: c.title,
+                  meetingDate: formattedDate,
+                  meetingLocation: location,
+                  meetingType: meetingType || "parent_meeting",
+                  scheduledByName: schedulerName,
+                  agenda,
+                }).catch((err) => console.error("Email send failed:", err));
+              }
+            }
+          }
+        }
+
+        const reporter = await storage.getUser(c.createdBy);
+        if (reporter && reporter.id !== userId) {
+          await storage.createNotification({
+            schoolId,
+            recipientId: reporter.id,
+            subject: `Meeting Scheduled for Your Case - ${c.ticketId}: ${c.title}`,
+            body: `A ${meetingType === "student_meeting" ? "student" : "parent"} meeting has been scheduled for ${formattedDate} regarding your reported case.`,
+            type: "meeting_scheduled",
+            relatedCaseId: caseId,
+          });
+
+          if (reporter.email) {
+            sendMeetingNotificationEmail({
+              recipientEmail: reporter.email,
+              recipientName: reporter.fullName || "Teacher",
+              caseTicketId: c.ticketId,
+              caseTitle: c.title,
+              meetingDate: formattedDate,
+              meetingLocation: location,
+              meetingType: meetingType || "parent_meeting",
+              scheduledByName: schedulerName,
+              agenda,
+            }).catch((err) => console.error("Email send failed:", err));
+          }
         }
       }
 
@@ -702,7 +782,7 @@ export async function registerRoutes(
         action: "schedule_meeting",
         entityType: "meeting",
         entityId: String(meeting.id),
-        details: { caseId, meetingDate },
+        details: { caseId, meetingDate, meetingType },
       });
 
       res.status(201).json(meeting);
@@ -1666,6 +1746,326 @@ export async function registerRoutes(
         role: s.role,
         staffId: s.staffId,
       })));
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  const ALL_PAGE_KEYS = [
+    "dashboard", "cases", "cases.new", "student_history", "approvals",
+    "analytics", "notifications", "admin.staff", "admin.students",
+    "admin.schools", "admin.settings", "admin.roles", "directorate", "meetings",
+  ];
+
+  const DEFAULT_ROLE_PAGES: Record<string, string[]> = {
+    super_admin: ALL_PAGE_KEYS,
+    principal: ["dashboard", "cases", "student_history", "approvals", "analytics", "notifications", "admin.staff", "admin.students", "meetings"],
+    vp_academic: ["dashboard", "cases", "student_history", "approvals", "analytics", "notifications", "meetings"],
+    vp_operations: ["dashboard", "cases", "student_history", "approvals", "analytics", "notifications", "meetings"],
+    school_coordinator: ["dashboard", "cases", "student_history", "approvals", "analytics", "notifications", "admin.staff", "admin.students", "admin.settings", "meetings"],
+    teacher: ["dashboard", "cases", "cases.new", "student_history", "notifications"],
+    counselor: ["dashboard", "cases", "student_history", "notifications", "meetings"],
+  };
+
+  app.get("/api/permissions/pages", isAuthenticated, async (_req: Request, res: Response) => {
+    res.json(ALL_PAGE_KEYS);
+  });
+
+  app.get("/api/permissions/my-pages", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const role = profile.role;
+      const schoolId = profile.schoolId;
+
+      const customPerms = await storage.getRolePermissions(role, schoolId || null);
+
+      if (customPerms.length > 0) {
+        const allowed = customPerms.filter(p => p.allowed).map(p => p.pageKey);
+        return res.json(allowed);
+      }
+
+      const globalPerms = await storage.getRolePermissions(role, null);
+      if (globalPerms.length > 0) {
+        const allowed = globalPerms.filter(p => p.allowed).map(p => p.pageKey);
+        return res.json(allowed);
+      }
+
+      res.json(DEFAULT_ROLE_PAGES[role] || ["dashboard", "notifications"]);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/custom-roles", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const schoolId = req.query.schoolId ? parseInt(req.query.schoolId as string) : undefined;
+      const roles = await storage.getCustomRoles(schoolId);
+      res.json(roles);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/custom-roles", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { name, description, schoolId } = req.body;
+      if (!name) return res.status(400).json({ message: "Role name is required" });
+
+      const role = await storage.createCustomRole({
+        name,
+        description: description || null,
+        schoolId: schoolId || null,
+        createdBy: userId,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "create_custom_role",
+        entityType: "custom_role",
+        entityId: String(role.id),
+        details: { name },
+      });
+
+      res.status(201).json(role);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/admin/custom-roles/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const id = parseInt(req.params.id);
+      const { name, description } = req.body;
+      const updated = await storage.updateCustomRole(id, { name, description });
+      if (!updated) return res.status(404).json({ message: "Role not found" });
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/custom-roles/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const id = parseInt(req.params.id);
+      await storage.deleteCustomRole(id);
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "delete_custom_role",
+        entityType: "custom_role",
+        entityId: String(id),
+      });
+
+      res.json({ message: "Deleted" });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/role-permissions", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const roleName = req.query.roleName as string;
+      const schoolId = req.query.schoolId ? parseInt(req.query.schoolId as string) : null;
+
+      if (roleName) {
+        const perms = await storage.getRolePermissions(roleName, schoolId);
+        if (perms.length === 0) {
+          const defaults = DEFAULT_ROLE_PAGES[roleName] || [];
+          return res.json(ALL_PAGE_KEYS.map(pk => ({
+            roleName,
+            pageKey: pk,
+            allowed: defaults.includes(pk),
+          })));
+        }
+        return res.json(perms);
+      }
+
+      const allPerms = await storage.getAllRolePermissions(schoolId);
+      res.json(allPerms);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/role-permissions", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { roleName, permissions, schoolId } = req.body;
+      if (!roleName || !permissions || !Array.isArray(permissions)) {
+        return res.status(400).json({ message: "roleName and permissions array required" });
+      }
+
+      const results = [];
+      for (const perm of permissions) {
+        const result = await storage.upsertRolePermission(
+          roleName,
+          perm.pageKey,
+          perm.allowed,
+          schoolId || null
+        );
+        results.push(result);
+      }
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "update_role_permissions",
+        entityType: "role_permissions",
+        entityId: roleName,
+        details: { permissions, schoolId },
+      });
+
+      res.json(results);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/roles-summary", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const builtInRoles = Object.keys(DEFAULT_ROLE_PAGES).map(role => ({
+        name: role,
+        type: "built_in" as const,
+        defaultPages: DEFAULT_ROLE_PAGES[role],
+      }));
+
+      const customRolesData = await storage.getCustomRoles();
+      const custom = customRolesData.map(r => ({
+        id: r.id,
+        name: r.name,
+        description: r.description,
+        type: "custom" as const,
+        schoolId: r.schoolId,
+      }));
+
+      res.json({ builtInRoles, customRoles: custom, allPageKeys: ALL_PAGE_KEYS });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/:id/interventions", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const caseId = parseInt(req.params.id);
+      const interventionsList = await storage.getInterventions(caseId);
+
+      const enriched = [];
+      for (const inv of interventionsList) {
+        const user = await storage.getUser(inv.createdBy);
+        enriched.push({
+          ...inv,
+          createdByName: user?.fullName || "Unknown",
+        });
+      }
+      res.json(enriched);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/interventions", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (!["counselor", "super_admin", "school_coordinator"].includes(profile.role)) {
+        return res.status(403).json({ message: "Only counselors can create interventions" });
+      }
+
+      const caseId = parseInt(req.params.id);
+      const { interventionType, description, outcome, followUpDate } = req.body;
+
+      if (!interventionType || !description) {
+        return res.status(400).json({ message: "Intervention type and description are required" });
+      }
+
+      const intervention = await storage.createIntervention({
+        caseId,
+        createdBy: userId,
+        interventionType,
+        description,
+        outcome: outcome || null,
+        followUpDate: followUpDate ? new Date(followUpDate) : null,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "create_intervention",
+        entityType: "intervention",
+        entityId: String(intervention.id),
+        details: { caseId, interventionType },
+      });
+
+      res.status(201).json(intervention);
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }

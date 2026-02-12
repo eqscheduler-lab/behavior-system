@@ -13,6 +13,9 @@ import {
   escalationRules,
   notifications,
   counselorAssignments,
+  customRoles,
+  rolePermissions,
+  interventions,
   type User,
   type InsertSchool,
   type School,
@@ -36,6 +39,12 @@ import {
   type Notification,
   type InsertCounselorAssignment,
   type CounselorAssignment,
+  type InsertCustomRole,
+  type CustomRole,
+  type InsertRolePermission,
+  type RolePermission,
+  type InsertIntervention,
+  type Intervention,
 } from "@shared/schema";
 import type { UpsertUser } from "@shared/models/auth";
 
@@ -113,6 +122,20 @@ export interface IStorage {
   deleteCounselorAssignment(id: number): Promise<void>;
 
   getCasesBySchoolAndStatus(schoolId: number, statuses: string[]): Promise<Case[]>;
+
+  getCustomRoles(schoolId?: number): Promise<CustomRole[]>;
+  getCustomRole(id: number): Promise<CustomRole | undefined>;
+  createCustomRole(data: InsertCustomRole): Promise<CustomRole>;
+  updateCustomRole(id: number, data: Partial<InsertCustomRole>): Promise<CustomRole | undefined>;
+  deleteCustomRole(id: number): Promise<void>;
+
+  getRolePermissions(roleName: string, schoolId?: number | null): Promise<RolePermission[]>;
+  getAllRolePermissions(schoolId?: number | null): Promise<RolePermission[]>;
+  upsertRolePermission(roleName: string, pageKey: string, allowed: boolean, schoolId?: number | null): Promise<RolePermission>;
+  deleteRolePermissions(roleName: string, schoolId?: number | null): Promise<void>;
+
+  getInterventions(caseId: number): Promise<Intervention[]>;
+  createIntervention(data: InsertIntervention): Promise<Intervention>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -574,6 +597,94 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(cases).where(
       and(eq(cases.schoolId, schoolId), inArray(cases.status, statuses as any))
     ).orderBy(desc(cases.createdAt));
+  }
+
+  async getCustomRoles(schoolId?: number): Promise<CustomRole[]> {
+    if (schoolId) {
+      return db.select().from(customRoles).where(eq(customRoles.schoolId, schoolId)).orderBy(customRoles.name);
+    }
+    return db.select().from(customRoles).orderBy(customRoles.name);
+  }
+
+  async getCustomRole(id: number): Promise<CustomRole | undefined> {
+    const [role] = await db.select().from(customRoles).where(eq(customRoles.id, id));
+    return role;
+  }
+
+  async createCustomRole(data: InsertCustomRole): Promise<CustomRole> {
+    const [role] = await db.insert(customRoles).values(data).returning();
+    return role;
+  }
+
+  async updateCustomRole(id: number, data: Partial<InsertCustomRole>): Promise<CustomRole | undefined> {
+    const [role] = await db.update(customRoles).set(data).where(eq(customRoles.id, id)).returning();
+    return role;
+  }
+
+  async deleteCustomRole(id: number): Promise<void> {
+    await db.delete(rolePermissions).where(eq(rolePermissions.roleName, `custom_${id}`));
+    await db.delete(customRoles).where(eq(customRoles.id, id));
+  }
+
+  async getRolePermissions(roleName: string, schoolId?: number | null): Promise<RolePermission[]> {
+    if (schoolId) {
+      return db.select().from(rolePermissions).where(
+        and(eq(rolePermissions.roleName, roleName), eq(rolePermissions.schoolId, schoolId))
+      );
+    }
+    return db.select().from(rolePermissions).where(
+      and(eq(rolePermissions.roleName, roleName), isNull(rolePermissions.schoolId))
+    );
+  }
+
+  async getAllRolePermissions(schoolId?: number | null): Promise<RolePermission[]> {
+    if (schoolId) {
+      return db.select().from(rolePermissions).where(eq(rolePermissions.schoolId, schoolId));
+    }
+    return db.select().from(rolePermissions).where(isNull(rolePermissions.schoolId));
+  }
+
+  async upsertRolePermission(roleName: string, pageKey: string, allowed: boolean, schoolId?: number | null): Promise<RolePermission> {
+    const existing = await db.select().from(rolePermissions).where(
+      and(
+        eq(rolePermissions.roleName, roleName),
+        eq(rolePermissions.pageKey, pageKey),
+        schoolId ? eq(rolePermissions.schoolId, schoolId) : isNull(rolePermissions.schoolId)
+      )
+    );
+    if (existing.length > 0) {
+      const [updated] = await db.update(rolePermissions).set({ allowed, updatedAt: new Date() })
+        .where(eq(rolePermissions.id, existing[0].id)).returning();
+      return updated;
+    }
+    const [created] = await db.insert(rolePermissions).values({
+      roleName,
+      pageKey,
+      allowed,
+      schoolId: schoolId || undefined,
+    }).returning();
+    return created;
+  }
+
+  async deleteRolePermissions(roleName: string, schoolId?: number | null): Promise<void> {
+    if (schoolId) {
+      await db.delete(rolePermissions).where(
+        and(eq(rolePermissions.roleName, roleName), eq(rolePermissions.schoolId, schoolId))
+      );
+    } else {
+      await db.delete(rolePermissions).where(
+        and(eq(rolePermissions.roleName, roleName), isNull(rolePermissions.schoolId))
+      );
+    }
+  }
+
+  async getInterventions(caseId: number): Promise<Intervention[]> {
+    return db.select().from(interventions).where(eq(interventions.caseId, caseId)).orderBy(desc(interventions.createdAt));
+  }
+
+  async createIntervention(data: InsertIntervention): Promise<Intervention> {
+    const [intervention] = await db.insert(interventions).values(data).returning();
+    return intervention;
   }
 }
 
