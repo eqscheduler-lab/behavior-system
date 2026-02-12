@@ -12,6 +12,7 @@ import {
   auditLogs,
   escalationRules,
   notifications,
+  counselorAssignments,
   type User,
   type InsertSchool,
   type School,
@@ -33,6 +34,8 @@ import {
   type EscalationRule,
   type InsertNotification,
   type Notification,
+  type InsertCounselorAssignment,
+  type CounselorAssignment,
 } from "@shared/schema";
 import type { UpsertUser } from "@shared/models/auth";
 
@@ -103,6 +106,13 @@ export interface IStorage {
   getAnalytics(schoolId: number): Promise<any>;
   getAllAnalytics(): Promise<any>;
   getPerSchoolAnalytics(): Promise<any[]>;
+
+  getCounselorAssignments(schoolId: number): Promise<CounselorAssignment[]>;
+  getCounselorAssignmentByGrade(schoolId: number, grade: string): Promise<CounselorAssignment | undefined>;
+  createCounselorAssignment(data: InsertCounselorAssignment): Promise<CounselorAssignment>;
+  deleteCounselorAssignment(id: number): Promise<void>;
+
+  getCasesBySchoolAndStatus(schoolId: number, statuses: string[]): Promise<Case[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -539,6 +549,31 @@ export class DatabaseStorage implements IStorage {
       });
     }
     return result;
+  }
+  async getCounselorAssignments(schoolId: number): Promise<CounselorAssignment[]> {
+    return db.select().from(counselorAssignments).where(eq(counselorAssignments.schoolId, schoolId)).orderBy(counselorAssignments.grade);
+  }
+
+  async getCounselorAssignmentByGrade(schoolId: number, grade: string): Promise<CounselorAssignment | undefined> {
+    const [assignment] = await db.select().from(counselorAssignments).where(
+      and(eq(counselorAssignments.schoolId, schoolId), eq(counselorAssignments.grade, grade))
+    );
+    return assignment;
+  }
+
+  async createCounselorAssignment(data: InsertCounselorAssignment): Promise<CounselorAssignment> {
+    const [assignment] = await db.insert(counselorAssignments).values(data).returning();
+    return assignment;
+  }
+
+  async deleteCounselorAssignment(id: number): Promise<void> {
+    await db.delete(counselorAssignments).where(eq(counselorAssignments.id, id));
+  }
+
+  async getCasesBySchoolAndStatus(schoolId: number, statuses: string[]): Promise<Case[]> {
+    return db.select().from(cases).where(
+      and(eq(cases.schoolId, schoolId), inArray(cases.status, statuses as any))
+    ).orderBy(desc(cases.createdAt));
   }
 }
 

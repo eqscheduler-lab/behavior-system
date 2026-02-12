@@ -12,6 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -95,13 +102,20 @@ export default function CaseDetail() {
   const [meetingDate, setMeetingDate] = useState("");
   const [meetingLocation, setMeetingLocation] = useState("");
   const [meetingAgenda, setMeetingAgenda] = useState("");
-  const [meetingParticipants, setMeetingParticipants] = useState("");
+  const [meetingType, setMeetingType] = useState("parent_meeting");
+  const [meetingParentEmail, setMeetingParentEmail] = useState("");
+  const [selectedStaffIds, setSelectedStaffIds] = useState<string[]>([]);
 
   const [minutesText, setMinutesText] = useState("");
   const [editingMinutesMeetingId, setEditingMinutesMeetingId] = useState<number | null>(null);
 
   const { data: profile } = useQuery<StaffProfile>({
     queryKey: ["/api/staff/me"],
+    enabled: !!user,
+  });
+
+  const { data: schoolStaff } = useQuery<{ userId: string; fullName: string; role: string; staffId: string }[]>({
+    queryKey: ["/api/staff/school-list"],
     enabled: !!user,
   });
 
@@ -129,11 +143,21 @@ export default function CaseDetail() {
       });
 
       if (wantsMeeting && meetingDate) {
+        const staffNames = selectedStaffIds.map((id) => {
+          const s = schoolStaff?.find((st) => st.userId === id);
+          return s ? s.fullName : id;
+        });
+        const allParticipants = [...staffNames];
+        if (meetingParentEmail) allParticipants.push(meetingParentEmail);
+
         await apiRequest("POST", "/api/meetings", {
           caseId: parseInt(caseId!),
+          meetingType: meetingType,
           meetingDate: new Date(meetingDate).toISOString(),
           location: meetingLocation || null,
-          participants: meetingParticipants ? meetingParticipants.split(",").map((p) => p.trim()) : null,
+          participants: allParticipants.length > 0 ? allParticipants : null,
+          staffParticipantIds: selectedStaffIds.length > 0 ? selectedStaffIds : null,
+          parentEmail: meetingParentEmail || null,
           agenda: meetingAgenda || null,
         });
       }
@@ -149,7 +173,9 @@ export default function CaseDetail() {
       setMeetingDate("");
       setMeetingLocation("");
       setMeetingAgenda("");
-      setMeetingParticipants("");
+      setMeetingType("parent_meeting");
+      setMeetingParentEmail("");
+      setSelectedStaffIds([]);
       queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId] });
     },
     onError: (error: Error) => {
@@ -413,7 +439,7 @@ export default function CaseDetail() {
 
                       <div className="flex items-center justify-between gap-4">
                         <div>
-                          <p className="text-sm font-medium text-foreground">Schedule a Parent Meeting</p>
+                          <p className="text-sm font-medium text-foreground">Schedule a Meeting</p>
                           <p className="text-xs text-muted-foreground">Optionally arrange a meeting with parent/student</p>
                         </div>
                         <Switch
@@ -425,6 +451,18 @@ export default function CaseDetail() {
 
                       {wantsMeeting && (
                         <div className="space-y-3 p-3 rounded-md border bg-muted/20">
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Meeting Type</label>
+                            <Select value={meetingType} onValueChange={setMeetingType}>
+                              <SelectTrigger className="mt-1" data-testid="select-meeting-type">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="parent_meeting">Parent Meeting</SelectItem>
+                                <SelectItem value="student_meeting">Student Meeting</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
                           <div>
                             <label className="text-sm font-medium text-foreground">Meeting Date & Time</label>
                             <Input
@@ -446,13 +484,56 @@ export default function CaseDetail() {
                             />
                           </div>
                           <div>
-                            <label className="text-sm font-medium text-foreground">Participants</label>
+                            <label className="text-sm font-medium text-foreground">Staff Participants</label>
+                            <div className="mt-1 space-y-2">
+                              <div className="flex flex-wrap gap-1">
+                                {selectedStaffIds.map((id) => {
+                                  const s = schoolStaff?.find((st) => st.userId === id);
+                                  return (
+                                    <Badge key={id} variant="secondary" className="text-xs">
+                                      {s?.fullName || id}
+                                      <button
+                                        type="button"
+                                        className="ml-1 text-muted-foreground"
+                                        onClick={() => setSelectedStaffIds((prev) => prev.filter((x) => x !== id))}
+                                        data-testid={`button-remove-staff-${id}`}
+                                      >
+                                        x
+                                      </button>
+                                    </Badge>
+                                  );
+                                })}
+                              </div>
+                              <Select
+                                value=""
+                                onValueChange={(val) => {
+                                  if (val && !selectedStaffIds.includes(val)) {
+                                    setSelectedStaffIds((prev) => [...prev, val]);
+                                  }
+                                }}
+                              >
+                                <SelectTrigger data-testid="select-staff-participant">
+                                  <SelectValue placeholder="Add staff member..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {schoolStaff?.filter((s) => !selectedStaffIds.includes(s.userId)).map((s) => (
+                                    <SelectItem key={s.userId} value={s.userId}>
+                                      {s.fullName} ({s.role.replace(/_/g, " ")})
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium text-foreground">Parent Email</label>
                             <Input
-                              value={meetingParticipants}
-                              onChange={(e) => setMeetingParticipants(e.target.value)}
-                              placeholder="Parent, Student, Coordinator (comma-separated)"
+                              type="email"
+                              value={meetingParentEmail}
+                              onChange={(e) => setMeetingParentEmail(e.target.value)}
+                              placeholder="parent@example.com"
                               className="mt-1"
-                              data-testid="input-meeting-participants"
+                              data-testid="input-meeting-parent-email"
                             />
                           </div>
                           <div>
@@ -533,6 +614,9 @@ export default function CaseDetail() {
                         <span className="text-sm font-medium text-foreground">
                           {format(new Date(m.meetingDate), "MMM d, yyyy h:mm a")}
                         </span>
+                        <Badge variant="secondary" className="text-xs capitalize">
+                          {(m as any).meetingType === "student_meeting" ? "Student Meeting" : "Parent Meeting"}
+                        </Badge>
                         <Badge variant="secondary" className="text-xs capitalize">{m.status}</Badge>
                         {m.minutes ? (
                           <Badge className="bg-chart-2/10 text-chart-2 text-xs">Minutes Recorded</Badge>

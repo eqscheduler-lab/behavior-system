@@ -299,6 +299,12 @@ export async function registerRoutes(
 
       const ticketId = generateTicketId();
 
+      let autoAssignedCounselorId: string | null = null;
+      const assignment = await storage.getCounselorAssignmentByGrade(student.schoolId, student.grade);
+      if (assignment) {
+        autoAssignedCounselorId = assignment.counselorUserId;
+      }
+
       const newCase = await storage.createCase({
         ticketId,
         schoolId: student.schoolId,
@@ -315,7 +321,7 @@ export async function registerRoutes(
         studentParentEmail: student.parentEmail || null,
         studentParentPhone: student.parentPhone || null,
         attachments: null,
-        assignedCounselorId: null,
+        assignedCounselorId: autoAssignedCounselorId,
         resolutionNotes: null,
       });
 
@@ -1481,6 +1487,185 @@ export async function registerRoutes(
       });
 
       res.status(201).json(rule);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/counselor-assignments", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (!["super_admin", "school_coordinator"].includes(profile.role)) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const schoolId = req.query.schoolId ? parseInt(req.query.schoolId as string) : profile.schoolId;
+      if (!schoolId) return res.status(400).json({ message: "School ID required" });
+
+      const assignments = await storage.getCounselorAssignments(schoolId);
+      const enriched = [];
+      for (const a of assignments) {
+        const user = await storage.getUser(a.counselorUserId);
+        enriched.push({ ...a, counselorName: user?.fullName || "Unknown" });
+      }
+      res.json(enriched);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/counselor-assignments", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (!["super_admin", "school_coordinator"].includes(profile.role)) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const { schoolId, counselorUserId, grade } = req.body;
+      const targetSchoolId = schoolId || profile.schoolId;
+      if (!targetSchoolId) return res.status(400).json({ message: "School ID required" });
+
+      const existing = await storage.getCounselorAssignmentByGrade(targetSchoolId, grade);
+      if (existing) {
+        await storage.deleteCounselorAssignment(existing.id);
+      }
+
+      const assignment = await storage.createCounselorAssignment({
+        schoolId: targetSchoolId,
+        counselorUserId,
+        grade,
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: targetSchoolId,
+        action: "assign_counselor_to_grade",
+        entityType: "counselor_assignment",
+        entityId: String(assignment.id),
+        details: { counselorUserId, grade },
+      });
+
+      res.status(201).json(assignment);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/counselor-assignments/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (!["super_admin", "school_coordinator"].includes(profile.role)) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.deleteCounselorAssignment(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/cases/:id/reassign", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (profile.role !== "counselor") {
+        return res.status(403).json({ message: "Only counselors can take over cases" });
+      }
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      if (c.schoolId !== profile.schoolId) {
+        return res.status(403).json({ message: "Cannot take over cases from another school" });
+      }
+
+      if (!["open", "counselor_review"].includes(c.status)) {
+        return res.status(400).json({ message: "Can only take over open or in-review cases" });
+      }
+
+      const updated = await storage.updateCase(caseId, {
+        assignedCounselorId: userId,
+        status: c.status === "open" ? "open" : "counselor_review",
+      });
+
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: "reassign_case",
+        entityType: "case",
+        entityId: String(caseId),
+        details: { previousCounselorId: c.assignedCounselorId, newCounselorId: userId },
+      });
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/cases/other-counselor-pending", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+      if (profile.role !== "counselor" || !profile.schoolId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const pendingCases = await storage.getCasesBySchoolAndStatus(profile.schoolId, ["open", "counselor_review"]);
+      const otherCounselorCases = pendingCases.filter(
+        (c) => c.assignedCounselorId && c.assignedCounselorId !== userId
+      );
+
+      const enriched = [];
+      for (const c of otherCounselorCases) {
+        const counselor = await storage.getUser(c.assignedCounselorId!);
+        enriched.push({
+          ...c,
+          assignedCounselorName: counselor?.fullName || "Unknown",
+        });
+      }
+
+      res.json(enriched);
+    } catch (error) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/staff/school-list", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || !profile.schoolId) return res.status(404).json({ message: "Profile not found" });
+
+      const staff = await storage.getStaffBySchool(profile.schoolId);
+      res.json(staff.map((s: any) => ({
+        userId: s.userId,
+        fullName: s.fullName,
+        role: s.role,
+        staffId: s.staffId,
+      })));
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }

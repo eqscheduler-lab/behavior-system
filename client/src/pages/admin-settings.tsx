@@ -3,6 +3,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
@@ -13,9 +14,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Settings, Upload, School, Bell, Shield } from "lucide-react";
+import { Settings, Upload, School, Bell, Shield, Users, Trash2 } from "lucide-react";
 import { useState, useEffect } from "react";
-import type { School as SchoolType, EscalationRule } from "@shared/schema";
+import type { School as SchoolType, EscalationRule, CounselorAssignment } from "@shared/schema";
 
 export default function AdminSettingsPage() {
   const { toast } = useToast();
@@ -31,8 +32,52 @@ export default function AdminSettingsPage() {
   const [schoolName, setSchoolName] = useState("");
   const [schoolLocation, setSchoolLocation] = useState("");
 
+  const { data: staffList } = useQuery<{ userId: string; fullName: string; role: string }[]>({
+    queryKey: ["/api/staff/school-list"],
+  });
+
+  const { data: counselorAssignments } = useQuery<(CounselorAssignment & { counselorName: string })[]>({
+    queryKey: ["/api/admin/counselor-assignments"],
+  });
+
   const [newRuleSeverity, setNewRuleSeverity] = useState("high");
   const [newRuleHours, setNewRuleHours] = useState("48");
+
+  const [assignGrade, setAssignGrade] = useState("");
+  const [assignCounselorId, setAssignCounselorId] = useState("");
+
+  const counselors = staffList?.filter((s) => s.role === "counselor") || [];
+
+  const addAssignmentMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/admin/counselor-assignments", {
+        counselorUserId: assignCounselorId,
+        grade: assignGrade,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Counselor assigned to grade" });
+      setAssignGrade("");
+      setAssignCounselorId("");
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/counselor-assignments"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteAssignmentMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/admin/counselor-assignments/${id}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Assignment removed" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/counselor-assignments"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
 
   useEffect(() => {
     if (school) {
@@ -176,6 +221,74 @@ export default function AdminSettingsPage() {
               data-testid="button-add-escalation-rule"
             >
               Add Rule
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users className="h-4 w-4" /> Counselor Grade Assignments
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Assign counselors to specific grades for automatic case routing. When a case is created for a student, it will be auto-assigned to the counselor handling that grade.
+          </p>
+          {counselorAssignments && counselorAssignments.length > 0 && (
+            <div className="space-y-2 mb-4">
+              {counselorAssignments.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-4 rounded-md border p-3 text-sm flex-wrap"
+                  data-testid={`assignment-row-${a.id}`}
+                >
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Badge variant="secondary">{a.grade}</Badge>
+                    <span className="text-foreground">{a.counselorName}</span>
+                  </div>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => deleteAssignmentMutation.mutate(a.id)}
+                    disabled={deleteAssignmentMutation.isPending}
+                    data-testid={`button-delete-assignment-${a.id}`}
+                  >
+                    <Trash2 className="h-4 w-4 text-destructive" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+          <Separator />
+          <p className="text-sm text-muted-foreground">Add new assignment</p>
+          <div className="flex gap-3 flex-wrap">
+            <Input
+              value={assignGrade}
+              onChange={(e) => setAssignGrade(e.target.value)}
+              placeholder="Grade (e.g. 10)"
+              className="w-[140px]"
+              data-testid="input-assignment-grade"
+            />
+            <Select value={assignCounselorId} onValueChange={setAssignCounselorId}>
+              <SelectTrigger className="w-[200px]" data-testid="select-assignment-counselor">
+                <SelectValue placeholder="Select counselor" />
+              </SelectTrigger>
+              <SelectContent>
+                {counselors.map((c) => (
+                  <SelectItem key={c.userId} value={c.userId}>
+                    {c.fullName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              onClick={() => addAssignmentMutation.mutate()}
+              disabled={!assignGrade || !assignCounselorId || addAssignmentMutation.isPending}
+              data-testid="button-add-assignment"
+            >
+              Assign
             </Button>
           </div>
         </CardContent>
