@@ -468,6 +468,37 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/cases/:id", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile || profile.role !== "super_admin") {
+        return res.status(403).json({ message: "Only administrators can delete cases" });
+      }
+
+      const caseId = parseInt(req.params.id);
+      const c = await storage.getCase(caseId);
+      if (!c) return res.status(404).json({ message: "Case not found" });
+
+      await storage.deleteCase(caseId);
+      await storage.createAuditLog({
+        userId,
+        schoolId: c.schoolId,
+        action: "delete_case",
+        entityType: "case",
+        entityId: String(caseId),
+        details: { ticketId: c.ticketId, title: c.title },
+      });
+
+      res.json({ message: "Case deleted" });
+    } catch (error) {
+      log(`Error deleting case: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/cases/:id/report", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const caseId = parseInt(req.params.id);

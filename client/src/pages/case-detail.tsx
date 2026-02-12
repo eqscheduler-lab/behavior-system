@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { useRoute, Link } from "wouter";
+import { useRoute, Link, useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,6 +19,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   ArrowLeft,
   Clock,
   User,
@@ -33,6 +44,7 @@ import {
   MessageSquare,
   ClipboardCheck,
   Send,
+  Trash2,
 } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
@@ -191,6 +203,22 @@ export default function CaseDetail() {
     },
   });
 
+  const [, navigate] = useLocation();
+
+  const deleteCaseMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("DELETE", `/api/cases/${caseId}`);
+    },
+    onSuccess: () => {
+      toast({ title: "Case deleted successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+      navigate("/cases");
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   const saveMinutesMutation = useMutation({
     mutationFn: async () => {
       if (!editingMinutesMeetingId) return;
@@ -264,11 +292,40 @@ export default function CaseDetail() {
             {c.title}
           </h1>
         </div>
-        <Button variant="outline" size="sm" asChild>
-          <a href={`/api/cases/${caseId}/report`} target="_blank" data-testid="button-download-report">
-            <Download className="mr-2 h-4 w-4" /> Report
-          </a>
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" asChild>
+            <a href={`/api/cases/${caseId}/report`} target="_blank" data-testid="button-download-report">
+              <Download className="mr-2 h-4 w-4" /> Report
+            </a>
+          </Button>
+          {profile?.role === "super_admin" && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" size="sm" data-testid="button-delete-case">
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete Case</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will permanently delete case {c.ticketId} and all related actions, meetings, approvals, and notifications. This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => deleteCaseMutation.mutate()}
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    data-testid="button-confirm-delete-case"
+                  >
+                    Delete Case
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

@@ -60,6 +60,7 @@ export interface IStorage {
   deleteStaffProfile(id: number): Promise<void>;
   deleteUser(id: string): Promise<void>;
   deleteSchool(id: number): Promise<void>;
+  deleteCase(id: number): Promise<void>;
   deleteSchoolCascade(id: number): Promise<void>;
   updateUser(id: string, data: Partial<UpsertUser>): Promise<User | undefined>;
 
@@ -222,6 +223,14 @@ export class DatabaseStorage implements IStorage {
       await db.delete(cases).where(eq(cases.studentId, id));
     }
     await db.delete(students).where(eq(students.id, id));
+  }
+
+  async deleteCase(id: number): Promise<void> {
+    await db.delete(caseActions).where(eq(caseActions.caseId, id));
+    await db.delete(meetings).where(eq(meetings.caseId, id));
+    await db.delete(approvals).where(eq(approvals.caseId, id));
+    await db.delete(notifications).where(eq(notifications.relatedCaseId, id));
+    await db.delete(cases).where(eq(cases.id, id));
   }
 
   async deleteStaffProfile(id: number): Promise<void> {
