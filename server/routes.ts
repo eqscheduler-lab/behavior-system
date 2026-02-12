@@ -8,6 +8,54 @@ import { db } from "./db";
 import { staffProfiles } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
+import multer from "multer";
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+
+function parseCSVLine(line: string): string[] {
+  const result: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && i + 1 < line.length && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        current += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        result.push(current.trim());
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseCSV(buffer: Buffer): Record<string, string>[] {
+  const text = buffer.toString("utf-8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const lines = text.split("\n").filter(l => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g, "_"));
+  const rows: Record<string, string>[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const values = parseCSVLine(lines[i]);
+    const row: Record<string, string> = {};
+    headers.forEach((h, j) => { row[h] = values[j] || ""; });
+    rows.push(row);
+  }
+  return rows;
+}
 
 function generateTicketId(): string {
   const prefix = "BT";
@@ -1012,6 +1060,153 @@ export async function registerRoutes(
       res.status(201).json(student);
     } catch (error) {
       log(`Error adding student: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/students/bulk-import", isAuthenticated, upload.single("file"), async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const adminRoles = ["super_admin", "school_coordinator", "directorate"];
+      if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Only administrators can perform bulk imports" });
+
+      if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+      const rows = parseCSV(req.file.buffer);
+      if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
+
+      const results: { row: number; status: string; studentId?: string; error?: string }[] = [];
+      const requiredFields = ["student_id", "first_name", "last_name", "grade", "class_section"];
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const missing = requiredFields.filter(f => !row[f]);
+        if (missing.length > 0) {
+          results.push({ row: i + 2, status: "error", error: `Missing fields: ${missing.join(", ")}` });
+          continue;
+        }
+        try {
+          const student = await storage.createStudent({
+            studentId: row.student_id,
+            schoolId: profile.schoolId!,
+            firstName: row.first_name,
+            lastName: row.last_name,
+            grade: row.grade,
+            classSection: row.class_section,
+            academicYear: row.academic_year || "2025-2026",
+            parentEmail: row.parent_email || null,
+            parentPhone: row.parent_phone || null,
+            status: "active",
+          });
+          results.push({ row: i + 2, status: "success", studentId: row.student_id });
+        } catch (err: any) {
+          const msg = err.message?.includes("unique") ? "Duplicate student ID" : err.message || "Unknown error";
+          results.push({ row: i + 2, status: "error", studentId: row.student_id, error: msg });
+        }
+      }
+
+      const successCount = results.filter(r => r.status === "success").length;
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "bulk_import_students",
+        entityType: "student",
+        entityId: "bulk",
+        details: { totalRows: rows.length, imported: successCount },
+      });
+
+      res.json({ total: rows.length, imported: successCount, errors: results.filter(r => r.status === "error"), results });
+    } catch (error) {
+      log(`Error bulk importing students: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/staff/bulk-import", isAuthenticated, upload.single("file"), async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(404).json({ message: "Profile not found" });
+
+      const adminRoles = ["super_admin", "school_coordinator", "directorate"];
+      if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Only administrators can perform bulk imports" });
+
+      if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+      const rows = parseCSV(req.file.buffer);
+      if (rows.length === 0) return res.status(400).json({ message: "CSV file is empty or has no data rows" });
+
+      const results: { row: number; status: string; staffId?: string; error?: string }[] = [];
+      const requiredFields = ["staff_id", "username", "first_name", "last_name", "role"];
+      const validRoles = ["teacher", "counselor", "principal", "vp_academic", "vp_operations", "school_coordinator"];
+      const bcrypt = await import("bcryptjs");
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const missing = requiredFields.filter(f => !row[f]);
+        if (missing.length > 0) {
+          results.push({ row: i + 2, status: "error", error: `Missing fields: ${missing.join(", ")}` });
+          continue;
+        }
+        if (!validRoles.includes(row.role)) {
+          results.push({ row: i + 2, status: "error", staffId: row.staff_id, error: `Invalid role: ${row.role}. Valid roles: ${validRoles.join(", ")}` });
+          continue;
+        }
+        try {
+          const { authStorage } = await import("./replit_integrations/auth/storage");
+          const existingUser = await authStorage.getUserByUsername(row.username);
+          if (existingUser) {
+            results.push({ row: i + 2, status: "error", staffId: row.staff_id, error: `Username "${row.username}" already taken` });
+            continue;
+          }
+
+          const password = row.password || "Staff123";
+          const passwordHash = await bcrypt.hash(password, 10);
+          const user = await storage.upsertUser({
+            id: `staff_${row.staff_id}_${Date.now()}`,
+            username: row.username,
+            passwordHash,
+            email: row.email || null,
+            firstName: row.first_name,
+            lastName: row.last_name,
+          });
+
+          await storage.createStaffProfile({
+            userId: user.id,
+            schoolId: profile.schoolId,
+            staffId: row.staff_id,
+            role: row.role,
+            department: row.department || null,
+            isActive: true,
+          });
+
+          results.push({ row: i + 2, status: "success", staffId: row.staff_id });
+        } catch (err: any) {
+          const msg = err.message?.includes("unique") ? "Duplicate staff ID or username" : err.message || "Unknown error";
+          results.push({ row: i + 2, status: "error", staffId: row.staff_id, error: msg });
+        }
+      }
+
+      const successCount = results.filter(r => r.status === "success").length;
+      await storage.createAuditLog({
+        userId,
+        schoolId: profile.schoolId,
+        action: "bulk_import_staff",
+        entityType: "staff_profile",
+        entityId: "bulk",
+        details: { totalRows: rows.length, imported: successCount },
+      });
+
+      res.json({ total: rows.length, imported: successCount, errors: results.filter(r => r.status === "error"), results });
+    } catch (error) {
+      log(`Error bulk importing staff: ${error}`, "error");
       res.status(500).json({ message: "Internal server error" });
     }
   });

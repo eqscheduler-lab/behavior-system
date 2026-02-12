@@ -37,8 +37,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, GraduationCap, Users, BookOpen, MoreVertical, Pencil, Trash2 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { Plus, Search, GraduationCap, Users, BookOpen, MoreVertical, Pencil, Trash2, Upload, FileSpreadsheet, CheckCircle, XCircle, Download } from "lucide-react";
+import { useState, useMemo, useRef } from "react";
 import type { Student } from "@shared/schema";
 
 const emptyForm = {
@@ -158,6 +158,53 @@ export default function AdminStudentsPage() {
     onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
   });
 
+  const [showImport, setShowImport] = useState(false);
+  const [importResults, setImportResults] = useState<{ total: number; imported: number; errors: any[] } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const importMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/admin/students/bulk-import", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.message || "Import failed");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setImportResults(data);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/students"] });
+      toast({ title: `Imported ${data.imported} of ${data.total} students` });
+    },
+    onError: (error: Error) => { toast({ title: "Import failed", description: error.message, variant: "destructive" }); },
+  });
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setImportResults(null);
+      importMutation.mutate(file);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const downloadTemplate = () => {
+    const csv = "student_id,first_name,last_name,grade,class_section,academic_year,parent_email,parent_phone\nSTU-101,John,Smith,10,A,2025-2026,parent@email.com,+1-555-0100";
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "students_template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const openEdit = (s: Student) => {
     setForm({
       studentId: s.studentId, firstName: s.firstName, lastName: s.lastName, grade: s.grade,
@@ -272,15 +319,60 @@ export default function AdminStudentsPage() {
           <h1 className="text-2xl font-bold text-foreground">Student Management</h1>
           <p className="text-sm text-muted-foreground">Manage student records</p>
         </div>
-        <Dialog open={showAdd} onOpenChange={(o) => { setShowAdd(o); if (!o) setForm(emptyForm); }}>
-          <DialogTrigger asChild>
-            <Button data-testid="button-add-student"><Plus className="mr-2 h-4 w-4" /> Add Student</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Add Student</DialogTitle></DialogHeader>
-            {renderStudentForm(false)}
-          </DialogContent>
-        </Dialog>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Dialog open={showImport} onOpenChange={(o) => { setShowImport(o); if (!o) setImportResults(null); }}>
+            <DialogTrigger asChild>
+              <Button variant="outline" data-testid="button-import-students"><Upload className="mr-2 h-4 w-4" /> Import CSV</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Bulk Import Students</DialogTitle></DialogHeader>
+              <div className="space-y-4 pt-2">
+                <div className="rounded-md border border-dashed p-6 text-center space-y-3">
+                  <FileSpreadsheet className="mx-auto h-8 w-8 text-muted-foreground" />
+                  <p className="text-sm text-muted-foreground">Upload a CSV file with student records</p>
+                  <p className="text-xs text-muted-foreground">Required columns: student_id, first_name, last_name, grade, class_section</p>
+                  <p className="text-xs text-muted-foreground">Optional: academic_year, parent_email, parent_phone</p>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <input type="file" accept=".csv" ref={fileInputRef} onChange={handleFileSelect} className="hidden" data-testid="input-import-file" />
+                    <Button onClick={() => fileInputRef.current?.click()} disabled={importMutation.isPending} data-testid="button-select-csv">
+                      {importMutation.isPending ? "Importing..." : "Select CSV File"}
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={downloadTemplate} data-testid="button-download-template">
+                      <Download className="mr-2 h-4 w-4" /> Template
+                    </Button>
+                  </div>
+                </div>
+                {importResults && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="h-4 w-4 text-chart-2" />
+                      <span className="text-sm">{importResults.imported} of {importResults.total} imported successfully</span>
+                    </div>
+                    {importResults.errors.length > 0 && (
+                      <div className="rounded-md bg-destructive/10 p-3 space-y-1 max-h-40 overflow-y-auto">
+                        {importResults.errors.map((e: any, i: number) => (
+                          <div key={i} className="flex items-start gap-2 text-xs">
+                            <XCircle className="h-3 w-3 text-destructive mt-0.5 flex-shrink-0" />
+                            <span className="text-destructive">Row {e.row}: {e.error}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
+          <Dialog open={showAdd} onOpenChange={(o) => { setShowAdd(o); if (!o) setForm(emptyForm); }}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-add-student"><Plus className="mr-2 h-4 w-4" /> Add Student</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Add Student</DialogTitle></DialogHeader>
+              {renderStudentForm(false)}
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <div className="relative max-w-sm">
