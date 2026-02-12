@@ -140,14 +140,9 @@ export default function CaseDetail() {
     enabled: !!caseId,
   });
 
-  const { data: interventionsList } = useQuery<any[]>({
-    queryKey: ["/api/cases", caseId, "interventions"],
+  const { data: interventionsList, isLoading: interventionsLoading } = useQuery<any[]>({
+    queryKey: [`/api/cases/${caseId}/interventions`],
     enabled: !!caseId,
-    queryFn: async () => {
-      const res = await fetch(`/api/cases/${caseId}/interventions`);
-      if (!res.ok) throw new Error("Failed to fetch interventions");
-      return res.json();
-    },
   });
 
   const addInterventionMutation = useMutation({
@@ -165,7 +160,7 @@ export default function CaseDetail() {
       setInterventionOutcome("");
       setInterventionFollowUp("");
       setShowInterventionForm(false);
-      queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId, "interventions"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/cases/${caseId}/interventions`] });
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -825,7 +820,9 @@ export default function CaseDetail() {
                 </div>
               )}
 
-              {interventionsList && interventionsList.length > 0 ? (
+              {interventionsLoading ? (
+                <div className="text-sm text-muted-foreground">Loading interventions...</div>
+              ) : interventionsList && interventionsList.length > 0 ? (
                 <div className="space-y-3">
                   {interventionsList.map((inv: any) => (
                     <div key={inv.id} className="rounded-md border p-3" data-testid={`intervention-${inv.id}`}>

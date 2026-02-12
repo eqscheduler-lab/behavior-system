@@ -48,6 +48,15 @@ async function getUncachableSendGridClient() {
   };
 }
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 export async function sendMeetingNotificationEmail(params: {
   recipientEmail: string;
   recipientName: string;
@@ -64,42 +73,50 @@ export async function sendMeetingNotificationEmail(params: {
 
     const meetingTypeLabel = params.meetingType === 'student_meeting' ? 'Student Meeting' : 'Parent Meeting';
 
+    const safeName = escapeHtml(params.recipientName);
+    const safeTicketId = escapeHtml(params.caseTicketId);
+    const safeTitle = escapeHtml(params.caseTitle);
+    const safeDate = escapeHtml(params.meetingDate);
+    const safeLocation = params.meetingLocation ? escapeHtml(params.meetingLocation) : '';
+    const safeScheduledBy = escapeHtml(params.scheduledByName);
+    const safeAgenda = params.agenda ? escapeHtml(params.agenda) : '';
+
     const msg = {
       to: params.recipientEmail,
       from: fromEmail,
-      subject: `Meeting Request - Case ${params.caseTicketId}: ${params.caseTitle}`,
+      subject: `Meeting Request - Case ${safeTicketId}: ${safeTitle}`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <div style="background-color: #1a1a2e; color: #ffffff; padding: 20px; text-align: center;">
             <h1 style="margin: 0; font-size: 20px;">BehaviorTrack - Meeting Notification</h1>
           </div>
           <div style="padding: 20px; background-color: #f8f9fa; border: 1px solid #dee2e6;">
-            <p>Dear ${params.recipientName},</p>
+            <p>Dear ${safeName},</p>
             <p>You are invited to a <strong>${meetingTypeLabel}</strong> regarding the following case:</p>
             <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
               <tr>
                 <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Case Number</td>
-                <td style="padding: 8px; border: 1px solid #dee2e6;">${params.caseTicketId}</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeTicketId}</td>
               </tr>
               <tr>
                 <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Case Title</td>
-                <td style="padding: 8px; border: 1px solid #dee2e6;">${params.caseTitle}</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeTitle}</td>
               </tr>
               <tr>
                 <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Meeting Date</td>
-                <td style="padding: 8px; border: 1px solid #dee2e6;">${params.meetingDate}</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeDate}</td>
               </tr>
-              ${params.meetingLocation ? `
+              ${safeLocation ? `
               <tr>
                 <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Location</td>
-                <td style="padding: 8px; border: 1px solid #dee2e6;">${params.meetingLocation}</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeLocation}</td>
               </tr>` : ''}
               <tr>
                 <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Requested By</td>
-                <td style="padding: 8px; border: 1px solid #dee2e6;">${params.scheduledByName}</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeScheduledBy}</td>
               </tr>
             </table>
-            ${params.agenda ? `<p><strong>Agenda:</strong> ${params.agenda}</p>` : ''}
+            ${safeAgenda ? `<p><strong>Agenda:</strong> ${safeAgenda}</p>` : ''}
             <p>Please ensure your attendance at the scheduled time. If you have any questions or need to reschedule, please contact the counselor directly.</p>
             <hr style="border: none; border-top: 1px solid #dee2e6; margin: 20px 0;" />
             <p style="color: #6c757d; font-size: 12px;">This is an automated notification from BehaviorTrack Student Behavior Management System. Please do not reply to this email.</p>
