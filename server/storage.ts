@@ -251,6 +251,7 @@ export class DatabaseStorage implements IStorage {
 
   private async deleteCasesByIds(caseIds: number[]): Promise<void> {
     if (caseIds.length === 0) return;
+    await db.delete(interventions).where(inArray(interventions.caseId, caseIds));
     await db.delete(caseActions).where(inArray(caseActions.caseId, caseIds));
     await db.delete(meetings).where(inArray(meetings.caseId, caseIds));
     await db.delete(approvals).where(inArray(approvals.caseId, caseIds));
@@ -262,6 +263,7 @@ export class DatabaseStorage implements IStorage {
     const userCases = await db.select().from(cases).where(eq(cases.createdBy, userId));
     await this.deleteCasesByIds(userCases.map(c => c.id));
     await db.update(cases).set({ assignedCounselorId: null }).where(eq(cases.assignedCounselorId, userId));
+    await db.delete(interventions).where(eq(interventions.createdBy, userId));
     await db.delete(caseActions).where(eq(caseActions.actionBy, userId));
     await db.delete(meetings).where(eq(meetings.scheduledBy, userId));
     await db.delete(approvals).where(eq(approvals.approvedBy, userId));
@@ -290,6 +292,9 @@ export class DatabaseStorage implements IStorage {
   async deleteSchoolCascade(id: number): Promise<void> {
     const schoolCases = await db.select().from(cases).where(eq(cases.schoolId, id));
     await this.deleteCasesByIds(schoolCases.map(c => c.id));
+    await db.delete(rolePermissions).where(eq(rolePermissions.schoolId, id));
+    await db.delete(customRoles).where(eq(customRoles.schoolId, id));
+    await db.delete(counselorAssignments).where(eq(counselorAssignments.schoolId, id));
     await db.delete(notifications).where(eq(notifications.schoolId, id));
     await db.delete(auditLogs).where(eq(auditLogs.schoolId, id));
     await db.delete(escalationRules).where(eq(escalationRules.schoolId, id));
