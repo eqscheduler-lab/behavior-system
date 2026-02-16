@@ -2180,11 +2180,21 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Access denied" });
       }
 
-      const builtInRoles = Object.keys(DEFAULT_ROLE_PAGES).map(role => ({
-        name: role,
-        type: "built_in" as const,
-        defaultPages: DEFAULT_ROLE_PAGES[role],
-      }));
+      const builtInRoles = [];
+      for (const role of Object.keys(DEFAULT_ROLE_PAGES)) {
+        const savedPerms = await storage.getRolePermissions(role, null);
+        let activePages: string[];
+        if (savedPerms.length > 0) {
+          activePages = savedPerms.filter((p: any) => p.allowed).map((p: any) => p.pageKey);
+        } else {
+          activePages = DEFAULT_ROLE_PAGES[role];
+        }
+        builtInRoles.push({
+          name: role,
+          type: "built_in" as const,
+          defaultPages: activePages,
+        });
+      }
 
       const customRolesData = await storage.getCustomRoles();
       const custom = customRolesData.map(r => ({

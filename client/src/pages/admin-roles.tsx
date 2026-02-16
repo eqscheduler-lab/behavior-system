@@ -118,6 +118,7 @@ export default function AdminRolesPage() {
     onSuccess: () => {
       toast({ title: "Permissions saved" });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/role-permissions", selectedRole] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/roles-summary"] });
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
