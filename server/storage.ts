@@ -81,6 +81,7 @@ export interface IStorage {
   getCasesByUser(userId: string): Promise<Case[]>;
   getCasesByStudentId(studentId: string): Promise<any[]>;
   getCase(id: number): Promise<Case | undefined>;
+  getCaseByTicketId(ticketId: string): Promise<Case | undefined>;
   createCase(data: InsertCase & { ticketId: string }): Promise<Case>;
   updateCase(id: number, data: Partial<Case>): Promise<Case | undefined>;
   getPendingApprovalCases(schoolId: number): Promise<Case[]>;
@@ -343,6 +344,11 @@ export class DatabaseStorage implements IStorage {
 
   async getCase(id: number): Promise<Case | undefined> {
     const [c] = await db.select().from(cases).where(eq(cases.id, id));
+    return c;
+  }
+
+  async getCaseByTicketId(ticketId: string): Promise<Case | undefined> {
+    const [c] = await db.select().from(cases).where(eq(cases.ticketId, ticketId));
     return c;
   }
 

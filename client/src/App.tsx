@@ -28,6 +28,7 @@ import DirectoratePage from "@/pages/directorate";
 import StudentHistoryPage from "@/pages/student-history";
 import ChangePasswordPage from "@/pages/change-password";
 import ProfilePage from "@/pages/profile";
+import VerifyPage from "@/pages/verify";
 
 function AuthenticatedLayout() {
   const style = {
@@ -100,7 +101,12 @@ function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Toaster />
-          <AppRouter />
+          <Switch>
+            <Route path="/verify/:ticketId" component={VerifyPage} />
+            <Route>
+              <AppRouter />
+            </Route>
+          </Switch>
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

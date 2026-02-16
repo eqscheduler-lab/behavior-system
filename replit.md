@@ -42,13 +42,16 @@ Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Rev
 - Counselors can optionally schedule parent meetings when adding actions
 - Meeting minutes must be recorded before submitting for VP Operations review
 - VP Operations reviews counselor actions, meeting info, and minutes before approving/rejecting
-- PDF reports include QR code for document verification
+- PDF reports include QR code for document verification (encodes verification URL)
+- Email notifications sent to counselors when new case is created (via SendGrid)
+- Email notifications sent to reviewers when case is submitted for VP Operations review (via SendGrid)
 
 ## API Endpoints
 - POST /api/auth/login, POST /api/auth/logout, GET /api/auth/user, POST /api/auth/change-password
 - GET/POST /api/cases, GET /api/cases/:id, POST /api/cases/:id/actions
 - POST /api/cases/:id/submit-for-approval, /api/cases/:id/approve, /api/cases/:id/close
 - GET /api/cases/:id/report (HTML/PDF report)
+- GET /api/public/verify/:ticketId (public QR verification)
 - GET /api/students/history/:studentId (case history search)
 - GET/POST /api/meetings, POST /api/meetings/:id/minutes
 - GET /api/notifications, POST /api/notifications/:id/read

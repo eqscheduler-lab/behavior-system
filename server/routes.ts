@@ -9,7 +9,7 @@ import { staffProfiles } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import multer from "multer";
-import { sendMeetingNotificationEmail } from "./email";
+import { sendMeetingNotificationEmail, sendCaseCreatedEmail, sendCaseSubmittedForReviewEmail } from "./email";
 import { objectStorageClient } from "./replit_integrations/object_storage/objectStorage";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -518,6 +518,8 @@ export async function registerRoutes(
 
       const allStaff = await storage.getStaffBySchool(student.schoolId);
       const counselors = allStaff.filter((s: any) => s.role === "counselor");
+      const reporterUser = await storage.getUser(userId);
+      const school = await storage.getSchool(student.schoolId);
       for (const counselor of counselors) {
         await storage.createNotification({
           schoolId: student.schoolId,
@@ -528,6 +530,21 @@ export async function registerRoutes(
           type: "case_created",
           relatedCaseId: newCase.id,
         });
+
+        if (counselor.email) {
+          const counselorUser = await storage.getUser(counselor.userId);
+          sendCaseCreatedEmail({
+            recipientEmail: counselor.email,
+            recipientName: counselorUser?.fullName || counselor.email,
+            caseTicketId: ticketId,
+            caseTitle: title,
+            caseType,
+            severity,
+            studentName: student.fullName,
+            reportedByName: reporterUser?.fullName || "Staff Member",
+            schoolName: school?.name || "School",
+          }).catch(err => console.error("Email send failed (non-blocking):", err));
+        }
       }
 
       res.status(201).json(newCase);
@@ -613,6 +630,11 @@ export async function registerRoutes(
         const reviewers = allStaff.filter((s: any) =>
           ["principal", "vp_academic", "vp_operations", "super_admin", "school_coordinator"].includes(s.role)
         );
+        const submitterUser = await storage.getUser(userId);
+        const school = await storage.getSchool(c.schoolId);
+        const caseActions = await storage.getCaseActions(caseId);
+        const lastAction = caseActions.length > 0 ? caseActions[caseActions.length - 1] : null;
+
         for (const r of reviewers) {
           await storage.createNotification({
             schoolId: c.schoolId,
@@ -623,6 +645,21 @@ export async function registerRoutes(
             type: "approval_required",
             relatedCaseId: caseId,
           });
+
+          if (r.email) {
+            const reviewerUser = await storage.getUser(r.userId);
+            sendCaseSubmittedForReviewEmail({
+              recipientEmail: r.email,
+              recipientName: reviewerUser?.fullName || r.email,
+              caseTicketId: c.ticketId,
+              caseTitle: c.title,
+              severity: c.severity,
+              studentName: c.studentName || "Student",
+              submittedByName: submitterUser?.fullName || "Counselor",
+              schoolName: school?.name || "School",
+              actionSummary: lastAction?.notes ? lastAction.notes.substring(0, 200) : undefined,
+            }).catch(err => console.error("Email send failed (non-blocking):", err));
+          }
         }
       }
 
@@ -807,16 +844,11 @@ export async function registerRoutes(
         }
       }
 
-      const verificationData = JSON.stringify({
-        ticketId: c.ticketId,
-        school: school?.name,
-        student: student?.fullName || "",
-        studentId: student?.studentId,
-        status: c.status,
-        createdAt: c.createdAt,
-        generatedAt: new Date().toISOString(),
-      });
-      const qrDataUrl = await QRCode.toDataURL(verificationData, { width: 120, margin: 1 });
+      const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
+      const host = req.headers["host"] || "localhost:5000";
+      const baseUrl = `${protocol}://${host}`;
+      const verificationUrl = `${baseUrl}/verify/${c.ticketId}`;
+      const qrDataUrl = await QRCode.toDataURL(verificationUrl, { width: 150, margin: 1, errorCorrectionLevel: "M" });
 
       const reporterInfo = {
         name: reportCreator?.fullName || "Unknown",
@@ -1811,6 +1843,40 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error serving school logo:", error);
       res.status(500).json({ message: "Failed to serve logo" });
+    }
+  });
+
+  app.get("/api/public/verify/:ticketId", async (req: Request, res: Response) => {
+    try {
+      const ticketId = req.params.ticketId;
+      if (!ticketId || !/^BT-[A-Z0-9]+$/.test(ticketId)) {
+        return res.status(400).json({ message: "Invalid ticket ID format" });
+      }
+
+      const c = await storage.getCaseByTicketId(ticketId);
+      if (!c) {
+        return res.json({
+          verified: false,
+          message: "No case found with this ticket ID",
+        });
+      }
+
+      const school = await storage.getSchool(c.schoolId);
+      const statusLabel: Record<string, string> = { open: "Open", counselor_review: "Counselor Review", pending_academic_approval: "VP Operations Review", approved: "Approved", closed: "Closed" };
+
+      res.json({
+        verified: true,
+        ticketId: c.ticketId,
+        school: school?.name || "Unknown",
+        status: statusLabel[c.status] || c.status,
+        caseType: c.caseType?.replace(/_/g, " ") || "N/A",
+        severity: c.severity,
+        createdAt: c.createdAt,
+        studentName: c.studentName || "N/A",
+      });
+    } catch (error) {
+      console.error("Verification error:", error);
+      res.status(500).json({ message: "Verification failed" });
     }
   });
 
