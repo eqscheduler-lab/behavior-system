@@ -76,10 +76,12 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
 
-  try {
-    await seedDatabase();
-  } catch (error) {
-    log(`Seed error (non-fatal): ${error}`, "seed");
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      await seedDatabase();
+    } catch (error) {
+      log(`Seed error (non-fatal): ${error}`, "seed");
+    }
   }
 
   app.get("/api/staff/me", isAuthenticated, async (req: Request, res: Response) => {
