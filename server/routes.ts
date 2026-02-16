@@ -137,6 +137,7 @@ export async function registerRoutes(
 
       res.json(school);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -147,6 +148,7 @@ export async function registerRoutes(
       if (!student) return res.status(404).json({ message: "Student not found" });
       res.json(student);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -169,6 +171,7 @@ export async function registerRoutes(
         closedCases: studentCases.filter((c: any) => c.status === "closed").length,
       });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -191,6 +194,7 @@ export async function registerRoutes(
       }
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -211,6 +215,7 @@ export async function registerRoutes(
       const stats = await storage.getCaseStats(profile.schoolId!);
       res.json(stats);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -231,6 +236,7 @@ export async function registerRoutes(
       const result = await storage.getPendingApprovalCases(profile.schoolId!);
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -281,6 +287,7 @@ export async function registerRoutes(
         counselorRole,
       });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -403,6 +410,7 @@ export async function registerRoutes(
 
       res.status(201).json(action);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -455,6 +463,7 @@ export async function registerRoutes(
 
       res.json({ message: "Submitted for VP Operations review" });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -514,6 +523,7 @@ export async function registerRoutes(
 
       res.json({ message: `Case ${decision}` });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -546,6 +556,7 @@ export async function registerRoutes(
 
       res.json({ message: "Case closed" });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -634,6 +645,7 @@ export async function registerRoutes(
       res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
       res.send(html);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -654,6 +666,7 @@ export async function registerRoutes(
       const result = await storage.getMeetings(profile.schoolId!);
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -787,6 +800,7 @@ export async function registerRoutes(
 
       res.status(201).json(meeting);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -822,6 +836,7 @@ export async function registerRoutes(
 
       res.json(updated);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -846,6 +861,7 @@ export async function registerRoutes(
         pendingMinutes: allMeetings.filter((m) => m.status !== "scheduled" && !m.minutesSubmitted).length,
       });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -877,6 +893,7 @@ export async function registerRoutes(
         avgResolution: 2.4,
       });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -917,6 +934,7 @@ export async function registerRoutes(
         closedCases: caseStats.closed,
       });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -937,6 +955,7 @@ export async function registerRoutes(
       const analytics = await storage.getAnalytics(profile.schoolId!);
       res.json(analytics);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -954,6 +973,7 @@ export async function registerRoutes(
       const result = await storage.getPerSchoolAnalytics();
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -966,6 +986,7 @@ export async function registerRoutes(
       const result = await storage.getNotifications(userId);
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -978,6 +999,7 @@ export async function registerRoutes(
       const cnt = await storage.getUnreadNotificationCount(userId);
       res.json({ count: cnt });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -987,6 +1009,7 @@ export async function registerRoutes(
       await storage.markNotificationRead(parseInt(req.params.id));
       res.json({ message: "Marked as read" });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -999,6 +1022,7 @@ export async function registerRoutes(
       await storage.markAllNotificationsRead(userId);
       res.json({ message: "All marked as read" });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1024,6 +1048,7 @@ export async function registerRoutes(
       const result = await storage.getStaffBySchool(profile.schoolId!);
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1173,6 +1198,7 @@ export async function registerRoutes(
       const result = await storage.getStudents(profile.schoolId!);
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1407,6 +1433,7 @@ export async function registerRoutes(
       const result = await storage.getSchools();
       res.json(result);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1429,6 +1456,7 @@ export async function registerRoutes(
 
       res.status(201).json(school);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1455,6 +1483,7 @@ export async function registerRoutes(
 
       res.json(updated);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1496,6 +1525,7 @@ export async function registerRoutes(
       if (!school) return res.status(404).json({ message: "School not found" });
       res.json({ grades: school.grades || [], classSections: school.classSections || [] });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1511,6 +1541,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ userId, action: "update_school_settings", entityType: "school", entityId: String(id), details: { grades, classSections } });
       res.json(updated);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1525,6 +1556,7 @@ export async function registerRoutes(
       if (!school) return res.status(404).json({ message: "School not found" });
       res.json({ grades: school.grades || [], classSections: school.classSections || [] });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1544,6 +1576,7 @@ export async function registerRoutes(
       const rules = await storage.getEscalationRules(profile.schoolId!);
       res.json(rules);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1568,6 +1601,7 @@ export async function registerRoutes(
 
       res.status(201).json(rule);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1594,6 +1628,7 @@ export async function registerRoutes(
       }
       res.json(enriched);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1635,6 +1670,7 @@ export async function registerRoutes(
 
       res.status(201).json(assignment);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1653,6 +1689,7 @@ export async function registerRoutes(
       await storage.deleteCounselorAssignment(parseInt(req.params.id));
       res.json({ success: true });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1696,6 +1733,7 @@ export async function registerRoutes(
 
       res.json(updated);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1727,6 +1765,7 @@ export async function registerRoutes(
 
       res.json(enriched);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1747,6 +1786,7 @@ export async function registerRoutes(
         staffId: s.staffId,
       })));
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1797,6 +1837,7 @@ export async function registerRoutes(
 
       res.json(DEFAULT_ROLE_PAGES[role] || ["dashboard", "notifications"]);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1815,6 +1856,7 @@ export async function registerRoutes(
       const roles = await storage.getCustomRoles(schoolId);
       res.json(roles);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1850,6 +1892,7 @@ export async function registerRoutes(
 
       res.status(201).json(role);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1871,6 +1914,7 @@ export async function registerRoutes(
 
       res.json(updated);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1898,6 +1942,7 @@ export async function registerRoutes(
 
       res.json({ message: "Deleted" });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1931,6 +1976,7 @@ export async function registerRoutes(
       const allPerms = await storage.getAllRolePermissions(schoolId);
       res.json(allPerms);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -1972,6 +2018,7 @@ export async function registerRoutes(
 
       res.json(results);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -2003,6 +2050,7 @@ export async function registerRoutes(
 
       res.json({ builtInRoles, customRoles: custom, allPageKeys: ALL_PAGE_KEYS });
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -2025,6 +2073,7 @@ export async function registerRoutes(
       }
       res.json(enriched);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
@@ -2067,6 +2116,7 @@ export async function registerRoutes(
 
       res.status(201).json(intervention);
     } catch (error) {
+      console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
     }
   });
