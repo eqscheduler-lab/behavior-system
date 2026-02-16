@@ -82,6 +82,13 @@ export async function registerRoutes(
     } catch (error) {
       log(`Seed error (non-fatal): ${error}`, "seed");
     }
+  } else {
+    try {
+      const { createProductionAdmin } = await import("./seed");
+      await createProductionAdmin();
+    } catch (error) {
+      log(`Production admin bootstrap error (non-fatal): ${error}`, "seed");
+    }
   }
 
   app.get("/api/staff/me", isAuthenticated, async (req: Request, res: Response) => {

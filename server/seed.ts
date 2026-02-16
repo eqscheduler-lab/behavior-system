@@ -187,3 +187,36 @@ export async function seedDatabase() {
   console.log("  teacher2/teacher123, counselor2/counselor123, principal2/principal123, coordinator2/coordinator123");
   console.log("  New staff default password: Staff123");
 }
+
+export async function createProductionAdmin() {
+  const existingUsers = await db.select().from(users);
+  if (existingUsers.length > 0) {
+    console.log("Production database already has users, skipping admin bootstrap...");
+    return;
+  }
+
+  console.log("Creating production super admin account...");
+
+  const passwordHash = await bcrypt.hash("Man@4546161", 10);
+
+  const [adminUser] = await db.insert(users).values({
+    id: "admin-001",
+    username: "admin",
+    passwordHash,
+    email: "admin@system.edu",
+    fullName: "System Administrator",
+  }).returning();
+
+  await db.insert(staffProfiles).values({
+    userId: adminUser.id,
+    schoolId: null,
+    staffId: "STF-ADM-001",
+    role: "super_admin",
+    department: "Administration",
+    isActive: true,
+  });
+
+  console.log("Production super admin created successfully.");
+  console.log("  Username: admin");
+  console.log("  Role: super_admin (cross-campus access)");
+}
