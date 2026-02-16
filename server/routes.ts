@@ -1381,10 +1381,12 @@ export async function registerRoutes(
           results.push({ row: i + 2, status: "error", error: `Missing fields: ${missing.join(", ")}` });
           continue;
         }
-        if (!validRoles.includes(row.role)) {
+        const normalizedRole = row.role.trim().toLowerCase().replace(/\s+/g, "_");
+        if (!validRoles.includes(normalizedRole)) {
           results.push({ row: i + 2, status: "error", staffId: row.staff_id, error: `Invalid role: ${row.role}. Valid roles: ${validRoles.join(", ")}` });
           continue;
         }
+        row.role = normalizedRole;
         try {
           const { authStorage } = await import("./replit_integrations/auth/storage");
           const existingUser = await authStorage.getUserByUsername(row.username);
