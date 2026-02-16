@@ -616,6 +616,34 @@ export async function registerRoutes(
       const reportCreator = await storage.getUser(c.createdBy);
       const reportCreatorProfile = await storage.getStaffProfile(c.createdBy);
 
+      let logoDataUrl: string | undefined;
+      if (school?.logoUrl) {
+        try {
+          const logoFilename = school.logoUrl.split("/").pop();
+          if (logoFilename && /^[a-zA-Z0-9._-]+$/.test(logoFilename)) {
+            const publicPaths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "").split(",").map(p => p.trim()).filter(Boolean);
+            if (publicPaths.length > 0) {
+              const basePath = publicPaths[0];
+              const fullPath = `${basePath}/school-logos/${logoFilename}`;
+              const parts = fullPath.startsWith("/") ? fullPath.slice(1).split("/") : fullPath.split("/");
+              const bucketName = parts[0];
+              const objPath = parts.slice(1).join("/");
+              const bucket = objectStorageClient.bucket(bucketName);
+              const file = bucket.file(objPath);
+              const [exists] = await file.exists();
+              if (exists) {
+                const [buffer] = await file.download();
+                const ext = logoFilename.split(".").pop()?.toLowerCase() || "png";
+                const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "svg" ? "image/svg+xml" : "image/png";
+                logoDataUrl = `data:${mime};base64,${buffer.toString("base64")}`;
+              }
+            }
+          }
+        } catch (e) {
+          console.error("Failed to load school logo for report:", e);
+        }
+      }
+
       const verificationData = JSON.stringify({
         ticketId: c.ticketId,
         school: school?.name,
@@ -649,7 +677,7 @@ export async function registerRoutes(
         actionUsers[uid] = u?.fullName || "Unknown";
       }
 
-      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl, reporterInfo, counselorInfo, actionUsers);
+      const html = generatePDFReport(c, student!, school!, actions, caseMeetings, caseApprovals, qrDataUrl, reporterInfo, counselorInfo, actionUsers, logoDataUrl);
 
       res.setHeader("Content-Type", "text/html");
       res.setHeader("Content-Disposition", `inline; filename="${c.ticketId}-report.html"`);
@@ -2252,8 +2280,18 @@ function generatePDFReport(
   reporter?: { name: string; role: string },
   counselor?: { name: string; role: string },
   actionUsers?: Record<string, string>,
+  logoDataUrl?: string,
 ): string {
   const formatDate = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "N/A";
+  const formatDateTime = (d: any) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "N/A";
+  const statusLabel = (s: string) => {
+    const map: Record<string, string> = { open: "Open", counselor_review: "Counselor Review", pending_academic_approval: "VP Operations Review", approved: "Approved", closed: "Closed" };
+    return map[s] || s.replace(/_/g, " ");
+  };
+  const severityColor = (s: string) => {
+    const map: Record<string, string> = { low: "#16a34a", medium: "#ca8a04", high: "#dc2626", critical: "#991b1b" };
+    return map[s] || "#6b7280";
+  };
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -2262,126 +2300,216 @@ function generatePDFReport(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Case Report - ${c.ticketId}</title>
   <style>
+    @page { size: A4; margin: 15mm 18mm; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #1a1a1a; padding: 40px; max-width: 800px; margin: 0 auto; font-size: 14px; line-height: 1.5; }
-    .confidential-banner { background: #dc2626; color: white; text-align: center; padding: 8px 16px; font-size: 13px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 24px; border-radius: 4px; }
-    @media screen { .confidential-banner { display: none; } }
-    @media print { .confidential-banner { display: block !important; } }
-    .header { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 30px; }
-    .header h1 { font-size: 24px; color: #2563eb; }
-    .header .meta { color: #666; font-size: 12px; margin-top: 4px; }
-    .school-name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
-    .section { margin-bottom: 24px; }
-    .section-title { font-size: 16px; font-weight: 600; color: #2563eb; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
-    .field { margin-bottom: 4px; }
-    .field-label { color: #666; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .field-value { font-weight: 500; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
-    .badge-open { background: #fef3c7; color: #92400e; }
-    .badge-closed { background: #d1fae5; color: #065f46; }
-    .badge-severity-low { background: #d1fae5; color: #065f46; }
-    .badge-severity-medium { background: #fef3c7; color: #92400e; }
-    .badge-severity-high { background: #fee2e2; color: #991b1b; }
-    .badge-severity-critical { background: #fee2e2; color: #991b1b; }
-    .timeline-item { padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
-    .timeline-item:last-child { border-bottom: none; }
-    .timeline-date { font-size: 12px; color: #666; }
-    .timeline-by { font-size: 12px; color: #444; font-weight: 500; }
-    .description { background: #f9fafb; padding: 12px; border-radius: 6px; margin-top: 8px; }
-    .minutes-section { margin-top: 8px; background: #f0f9ff; padding: 12px; border-radius: 6px; border-left: 3px solid #2563eb; }
-    .minutes-section h4 { font-size: 13px; font-weight: 600; color: #2563eb; margin-bottom: 6px; }
-    .minutes-section p { margin-bottom: 4px; white-space: pre-wrap; }
-    .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e5e7eb; text-align: center; color: #999; font-size: 11px; }
-    @media print { body { padding: 20px; } .no-print { display: none; } }
-    .print-btn { position: fixed; top: 20px; right: 20px; background: #2563eb; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
-    .print-btn:hover { background: #1d4ed8; }
+    body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #1e293b; max-width: 820px; margin: 0 auto; font-size: 13px; line-height: 1.6; background: #fff; }
+    .page-wrapper { padding: 32px 40px; }
+
+    /* Print controls */
+    .print-toolbar { position: fixed; top: 0; left: 0; right: 0; background: #1e293b; color: #fff; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+    .print-toolbar span { font-size: 13px; opacity: 0.8; }
+    .print-btn { background: #3b82f6; color: white; border: none; padding: 8px 20px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; letter-spacing: 0.3px; }
+    .print-btn:hover { background: #2563eb; }
+    @media screen { body { padding-top: 52px; } }
+    @media print { .print-toolbar { display: none !important; } .page-wrapper { padding: 0; } body { padding-top: 0; } }
+
+    /* Confidential watermark for print */
+    .confidential-strip { display: none; }
+    @media print {
+      .confidential-strip { display: block; background: #dc2626; color: white; text-align: center; padding: 5px 0; font-size: 11px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; margin-bottom: 16px; }
+    }
+
+    /* Header / Letterhead */
+    .letterhead { display: flex; align-items: flex-start; gap: 20px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 2px solid #1e293b; }
+    .letterhead-logo { width: 72px; height: 72px; object-fit: contain; flex-shrink: 0; }
+    .letterhead-info { flex: 1; }
+    .letterhead-school { font-size: 20px; font-weight: 700; color: #1e293b; line-height: 1.2; }
+    .letterhead-sub { font-size: 11px; color: #64748b; margin-top: 2px; line-height: 1.4; }
+    .letterhead-report-title { font-size: 11px; font-weight: 600; color: #3b82f6; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 8px; }
+    .letterhead-ref { text-align: right; flex-shrink: 0; }
+    .letterhead-ref .ref-id { font-size: 18px; font-weight: 700; color: #1e293b; font-family: 'Courier New', monospace; }
+    .letterhead-ref .ref-date { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+    /* Sections */
+    .section { margin-bottom: 20px; }
+    .section-header { font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase; letter-spacing: 1px; padding: 7px 12px; background: #f1f5f9; border-left: 3px solid #1e293b; margin-bottom: 12px; }
+
+    /* Data table */
+    .data-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .data-table td { padding: 6px 10px; font-size: 13px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    .data-table .label { color: #64748b; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; width: 140px; white-space: nowrap; }
+    .data-table .value { color: #1e293b; font-weight: 500; }
+
+    /* Status & Severity badges */
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .badge-status-open { background: #fef3c7; color: #92400e; border: 1px solid #fbbf24; }
+    .badge-status-closed { background: #d1fae5; color: #065f46; border: 1px solid #34d399; }
+    .badge-status-review { background: #e0e7ff; color: #3730a3; border: 1px solid #818cf8; }
+    .badge-status-approved { background: #d1fae5; color: #065f46; border: 1px solid #34d399; }
+
+    /* Description block */
+    .desc-block { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 14px 16px; margin-top: 8px; font-size: 13px; line-height: 1.7; }
+    .desc-block strong { color: #1e293b; }
+
+    /* Timeline entries */
+    .timeline { position: relative; }
+    .timeline-entry { position: relative; padding: 12px 16px; margin-bottom: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; }
+    .timeline-entry-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+    .timeline-type { font-size: 11px; font-weight: 700; color: #3b82f6; text-transform: uppercase; letter-spacing: 0.5px; }
+    .timeline-date { font-size: 11px; color: #64748b; }
+    .timeline-by { font-size: 12px; color: #475569; font-weight: 500; margin-bottom: 4px; }
+    .timeline-notes { font-size: 13px; color: #334155; line-height: 1.6; }
+    .timeline-recommendation { margin-top: 6px; padding: 8px 12px; background: #fffbeb; border-left: 3px solid #f59e0b; font-size: 12px; color: #78350f; border-radius: 0 4px 4px 0; }
+
+    /* Meetings */
+    .meeting-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 14px 16px; margin-bottom: 10px; }
+    .meeting-card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .meeting-meta { font-size: 12px; color: #475569; margin-bottom: 4px; }
+    .meeting-meta strong { color: #1e293b; }
+    .minutes-block { margin-top: 10px; padding: 12px 14px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; }
+    .minutes-block-title { font-size: 11px; font-weight: 700; color: #1e40af; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+    .minutes-block p { font-size: 13px; color: #1e293b; white-space: pre-wrap; line-height: 1.6; }
+
+    /* Approvals */
+    .approval-entry { padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; margin-bottom: 8px; }
+    .approval-decision { font-weight: 700; font-size: 13px; }
+    .approval-approved { color: #16a34a; }
+    .approval-rejected { color: #dc2626; }
+
+    /* Footer */
+    .report-footer { margin-top: 32px; padding-top: 20px; border-top: 2px solid #1e293b; }
+    .footer-grid { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+    .footer-qr { display: flex; align-items: center; gap: 12px; }
+    .footer-qr img { width: 80px; height: 80px; }
+    .footer-qr-text { font-size: 10px; color: #64748b; line-height: 1.5; }
+    .footer-qr-text strong { color: #1e293b; font-size: 11px; }
+    .footer-legal { text-align: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+    .footer-legal p { font-size: 10px; color: #94a3b8; line-height: 1.5; }
+    .footer-legal .confidential-text { color: #dc2626; font-weight: 700; font-size: 11px; letter-spacing: 1px; }
+
+    /* Page break hints */
+    .page-break-before { page-break-before: auto; }
+    @media print {
+      .section { page-break-inside: avoid; }
+      .timeline-entry, .meeting-card, .approval-entry { page-break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
-  <div class="confidential-banner">CONFIDENTIAL</div>
-  <button class="print-btn no-print" onclick="window.print()">Print / Save PDF</button>
-  <div class="header">
-    <div class="school-name">${school.name}</div>
-    <h1>Case Report: ${c.ticketId}</h1>
-    <div class="meta">Generated on ${formatDate(new Date())} | ${school.location || ""}</div>
+  <div class="print-toolbar no-print">
+    <span>Case Report: ${c.ticketId}</span>
+    <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
   </div>
 
-  <div class="section">
-    <div class="section-title">Case Information</div>
-    <div class="grid">
-      <div class="field"><div class="field-label">Ticket ID</div><div class="field-value">${c.ticketId}</div></div>
-      <div class="field"><div class="field-label">Status</div><div class="field-value"><span class="badge badge-${c.status === "closed" ? "closed" : "open"}">${c.status === "pending_academic_approval" ? "VP Operations Review" : c.status.replace(/_/g, " ")}</span></div></div>
-      <div class="field"><div class="field-label">Type</div><div class="field-value">${c.caseType}</div></div>
-      <div class="field"><div class="field-label">Severity</div><div class="field-value"><span class="badge badge-severity-${c.severity}">${c.severity}</span></div></div>
-      <div class="field"><div class="field-label">Reported By</div><div class="field-value">${reporter?.name || "Unknown"}${reporter?.role ? ` (${reporter.role.replace(/_/g, " ")})` : ""}</div></div>
-      ${counselor ? `<div class="field"><div class="field-label">Assigned Counselor</div><div class="field-value">${counselor.name} (${counselor.role.replace(/_/g, " ")})</div></div>` : ""}
-      <div class="field"><div class="field-label">Created</div><div class="field-value">${formatDate(c.createdAt)}</div></div>
-      <div class="field"><div class="field-label">Closed</div><div class="field-value">${formatDate(c.closedAt)}</div></div>
+  <div class="page-wrapper">
+    <div class="confidential-strip">CONFIDENTIAL - Authorized Personnel Only</div>
+
+    <div class="letterhead">
+      ${logoDataUrl ? `<img src="${logoDataUrl}" alt="School Logo" class="letterhead-logo" />` : ""}
+      <div class="letterhead-info">
+        <div class="letterhead-school">${school.name}</div>
+        ${school.location ? `<div class="letterhead-sub">${school.location}</div>` : ""}
+        <div class="letterhead-report-title">Student Behavior Case Report</div>
+      </div>
+      <div class="letterhead-ref">
+        <div class="ref-id">${c.ticketId}</div>
+        <div class="ref-date">${formatDate(new Date())}</div>
+      </div>
     </div>
-    <div class="description"><strong>Title:</strong> ${c.title}<br><br>${c.description}</div>
-    ${c.resolutionNotes ? `<div class="description" style="margin-top: 8px;"><strong>Resolution:</strong> ${c.resolutionNotes}</div>` : ""}
-  </div>
 
-  <div class="section">
-    <div class="section-title">Student Information</div>
-    <div class="grid">
-      <div class="field"><div class="field-label">Name</div><div class="field-value">${student.fullName}</div></div>
-      <div class="field"><div class="field-label">Student ID</div><div class="field-value">${student.studentId}</div></div>
-      <div class="field"><div class="field-label">Grade</div><div class="field-value">${student.grade}</div></div>
-      <div class="field"><div class="field-label">Section</div><div class="field-value">${student.classSection}</div></div>
-      <div class="field"><div class="field-label">Academic Year</div><div class="field-value">${student.academicYear}</div></div>
-      <div class="field"><div class="field-label">Parent Contact</div><div class="field-value">${student.parentEmail || "N/A"}</div></div>
+    <div class="section">
+      <div class="section-header">Case Information</div>
+      <table class="data-table">
+        <tr><td class="label">Ticket ID</td><td class="value">${c.ticketId}</td><td class="label">Status</td><td class="value"><span class="badge badge-status-${c.status === "closed" ? "closed" : c.status === "approved" ? "approved" : c.status === "open" ? "open" : "review"}">${statusLabel(c.status)}</span></td></tr>
+        <tr><td class="label">Case Type</td><td class="value" style="text-transform: capitalize;">${c.caseType}</td><td class="label">Severity</td><td class="value"><span class="badge" style="background: ${severityColor(c.severity)}22; color: ${severityColor(c.severity)}; border: 1px solid ${severityColor(c.severity)}44;">${c.severity}</span></td></tr>
+        <tr><td class="label">Reported By</td><td class="value">${reporter?.name || "Unknown"}${reporter?.role ? ` <span style="color:#64748b; font-weight:400;">(${reporter.role.replace(/_/g, " ")})</span>` : ""}</td><td class="label">Date Opened</td><td class="value">${formatDate(c.createdAt)}</td></tr>
+        ${counselor ? `<tr><td class="label">Counselor</td><td class="value">${counselor.name} <span style="color:#64748b; font-weight:400;">(${counselor.role.replace(/_/g, " ")})</span></td><td class="label">Date Closed</td><td class="value">${formatDate(c.closedAt)}</td></tr>` : `<tr><td class="label">Date Closed</td><td class="value" colspan="3">${formatDate(c.closedAt)}</td></tr>`}
+      </table>
+      <div class="desc-block"><strong>Title:</strong> ${c.title}<br><br>${c.description}</div>
+      ${c.resolutionNotes ? `<div class="desc-block" style="margin-top: 8px; border-left: 3px solid #16a34a;"><strong>Resolution Notes:</strong><br>${c.resolutionNotes}</div>` : ""}
     </div>
-  </div>
 
-  ${actions.length > 0 ? `
-  <div class="section">
-    <div class="section-title">Actions Taken (${actions.length})</div>
-    ${actions.map((a) => `
-    <div class="timeline-item">
-      <div class="timeline-date">${formatDate(a.createdAt)} | ${a.actionType.replace(/_/g, " ")}</div>
-      <div class="timeline-by">By: ${actionUsers?.[a.actionBy] || "Unknown"}</div>
-      <div>${a.notes}</div>
-      ${a.recommendations ? `<div style="color: #666; font-style: italic; margin-top: 4px;">Recommendation: ${a.recommendations}</div>` : ""}
-    </div>`).join("")}
-  </div>` : ""}
+    <div class="section">
+      <div class="section-header">Student Information</div>
+      <table class="data-table">
+        <tr><td class="label">Full Name</td><td class="value">${student.fullName}</td><td class="label">Student ID</td><td class="value" style="font-family: 'Courier New', monospace;">${student.studentId}</td></tr>
+        <tr><td class="label">Grade</td><td class="value">${student.grade}</td><td class="label">Section</td><td class="value">${student.classSection}</td></tr>
+        <tr><td class="label">Academic Year</td><td class="value">${student.academicYear}</td><td class="label">Parent Contact</td><td class="value">${student.parentEmail || "N/A"}</td></tr>
+      </table>
+    </div>
 
-  ${caseMeetings.length > 0 ? `
-  <div class="section">
-    <div class="section-title">Meetings (${caseMeetings.length})</div>
-    ${caseMeetings.map((m) => `
-    <div class="timeline-item">
-      <div class="timeline-date">${formatDate(m.meetingDate)} | ${m.location || "N/A"} | Status: ${m.status}</div>
-      ${m.participants && m.participants.length > 0 ? `<div style="font-size: 12px; color: #666;">Participants: ${m.participants.join(", ")}</div>` : ""}
-      ${m.agenda ? `<div style="font-size: 13px;">Agenda: ${m.agenda}</div>` : ""}
-      ${m.minutes ? `<div class="minutes-section"><h4>Meeting Minutes</h4><p>${m.minutes}</p></div>` : ""}
-    </div>`).join("")}
-  </div>` : ""}
-
-  ${caseApprovals.length > 0 ? `
-  <div class="section">
-    <div class="section-title">Approvals (${caseApprovals.length})</div>
-    ${caseApprovals.map((a) => `
-    <div class="timeline-item">
-      <div class="timeline-date">${formatDate(a.createdAt)}</div>
-      <div><strong>Decision:</strong> ${a.decision}</div>
-      ${a.comments ? `<div>${a.comments}</div>` : ""}
-    </div>`).join("")}
-  </div>` : ""}
-
-  <div class="footer">
-    ${qrDataUrl ? `
-    <div style="display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 12px;">
-      <img src="${qrDataUrl}" alt="QR Verification Code" style="width: 100px; height: 100px;" />
-      <div style="text-align: left;">
-        <p style="font-weight: 600; color: #333; font-size: 12px;">Document Verification</p>
-        <p style="font-size: 10px;">Scan the QR code to verify the authenticity of this report.</p>
-        <p style="font-size: 10px;">Report ID: ${c.ticketId}</p>
+    ${actions.length > 0 ? `
+    <div class="section">
+      <div class="section-header">Actions Taken (${actions.length})</div>
+      <div class="timeline">
+        ${actions.map((a, i) => `
+        <div class="timeline-entry">
+          <div class="timeline-entry-header">
+            <div class="timeline-type">${(i + 1)}. ${a.actionType.replace(/_/g, " ")}</div>
+            <div class="timeline-date">${formatDateTime(a.createdAt)}</div>
+          </div>
+          <div class="timeline-by">By: ${actionUsers?.[a.actionBy] || "Unknown"}</div>
+          <div class="timeline-notes">${a.notes}</div>
+          ${a.recommendations ? `<div class="timeline-recommendation"><strong>Recommendation:</strong> ${a.recommendations}</div>` : ""}
+        </div>`).join("")}
       </div>
     </div>` : ""}
-    <p>This report was auto-generated by ${school.name} BehaviorTrack System.</p>
-    <p style="color: #dc2626; font-weight: 600;">CONFIDENTIAL - For authorized school personnel only.</p>
+
+    ${caseMeetings.length > 0 ? `
+    <div class="section">
+      <div class="section-header">Meetings (${caseMeetings.length})</div>
+      ${caseMeetings.map((m) => `
+      <div class="meeting-card">
+        <div class="meeting-card-header">
+          <span class="badge badge-status-${m.status === "completed" ? "closed" : "open"}">${m.status}</span>
+          <span class="timeline-date">${formatDateTime(m.meetingDate)}</span>
+        </div>
+        <div class="meeting-meta"><strong>Location:</strong> ${m.location || "N/A"}</div>
+        ${m.participants && m.participants.length > 0 ? `<div class="meeting-meta"><strong>Participants:</strong> ${m.participants.join(", ")}</div>` : ""}
+        ${m.agenda ? `<div class="meeting-meta"><strong>Agenda:</strong> ${m.agenda}</div>` : ""}
+        ${m.minutes ? `
+        <div class="minutes-block">
+          <div class="minutes-block-title">Meeting Minutes</div>
+          <p>${m.minutes}</p>
+        </div>` : ""}
+      </div>`).join("")}
+    </div>` : ""}
+
+    ${caseApprovals.length > 0 ? `
+    <div class="section">
+      <div class="section-header">Approval History (${caseApprovals.length})</div>
+      ${caseApprovals.map((a) => `
+      <div class="approval-entry">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div class="approval-decision ${a.decision === "approved" ? "approval-approved" : "approval-rejected"}" style="text-transform: uppercase; letter-spacing: 0.5px; font-size: 12px;">${a.decision}</div>
+          <div class="timeline-date">${formatDate(a.createdAt)}</div>
+        </div>
+        ${a.comments ? `<div style="margin-top: 6px; font-size: 13px; color: #334155;">${a.comments}</div>` : ""}
+      </div>`).join("")}
+    </div>` : ""}
+
+    <div class="report-footer">
+      <div class="footer-grid">
+        ${qrDataUrl ? `
+        <div class="footer-qr">
+          <img src="${qrDataUrl}" alt="QR Verification" />
+          <div class="footer-qr-text">
+            <strong>Document Verification</strong><br>
+            Scan to verify document authenticity.<br>
+            Report ID: ${c.ticketId}
+          </div>
+        </div>` : "<div></div>"}
+        <div style="text-align: right; font-size: 10px; color: #94a3b8; line-height: 1.6;">
+          Generated by BehaviorTrack<br>
+          ${school.name}<br>
+          ${formatDateTime(new Date())}
+        </div>
+      </div>
+      <div class="footer-legal">
+        <p class="confidential-text">CONFIDENTIAL</p>
+        <p>This document contains sensitive student information protected under applicable privacy laws.<br>Unauthorized disclosure, reproduction, or distribution is strictly prohibited.</p>
+      </div>
+    </div>
   </div>
 </body>
 </html>`;
