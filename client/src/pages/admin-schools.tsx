@@ -30,8 +30,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Plus, School, MapPin, MoreVertical, Pencil, Trash2, Settings, X, GraduationCap, BookOpen } from "lucide-react";
-import { useState } from "react";
+import { Plus, School, MapPin, MoreVertical, Pencil, Trash2, Settings, X, GraduationCap, BookOpen, ImagePlus, Upload, Loader2 } from "lucide-react";
+import { useState, useRef } from "react";
 import type { School as SchoolType } from "@shared/schema";
 
 export default function AdminSchoolsPage() {
@@ -40,8 +40,12 @@ export default function AdminSchoolsPage() {
   const [editSchool, setEditSchool] = useState<SchoolType | null>(null);
   const [deleteSchool, setDeleteSchool] = useState<SchoolType | null>(null);
   const [settingsSchool, setSettingsSchool] = useState<SchoolType | null>(null);
+  const [logoSchool, setLogoSchool] = useState<SchoolType | null>(null);
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [settingsGrades, setSettingsGrades] = useState<string[]>([]);
   const [settingsSections, setSettingsSections] = useState<string[]>([]);
@@ -108,6 +112,45 @@ export default function AdminSchoolsPage() {
     onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
   });
 
+  const uploadLogoMutation = useMutation({
+    mutationFn: async ({ schoolId, file }: { schoolId: number; file: File }) => {
+      const formData = new FormData();
+      formData.append("logo", file);
+      const res = await fetch(`/api/admin/schools/${schoolId}/logo`, {
+        method: "POST",
+        body: formData,
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Upload failed");
+      }
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: "Logo updated successfully" });
+      setLogoFile(null);
+      setLogoPreview(data.logoUrl);
+      if (logoSchool) setLogoSchool({ ...logoSchool, logoUrl: data.logoUrl });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/schools"] });
+    },
+    onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
+  });
+
+  const removeLogoMutation = useMutation({
+    mutationFn: async (schoolId: number) => {
+      await apiRequest("DELETE", `/api/admin/schools/${schoolId}/logo`);
+    },
+    onSuccess: () => {
+      toast({ title: "Logo removed" });
+      setLogoFile(null);
+      setLogoPreview(null);
+      if (logoSchool) setLogoSchool({ ...logoSchool, logoUrl: null });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/schools"] });
+    },
+    onError: (error: Error) => { toast({ title: "Error", description: error.message, variant: "destructive" }); },
+  });
+
   const openEdit = (s: SchoolType) => {
     setName(s.name);
     setLocation(s.location || "");
@@ -120,6 +163,30 @@ export default function AdminSchoolsPage() {
     setNewGrade("");
     setNewSection("");
     setSettingsSchool(s);
+  };
+
+  const openLogoDialog = (s: SchoolType) => {
+    setLogoSchool(s);
+    setLogoFile(null);
+    setLogoPreview(s.logoUrl || null);
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowedTypes = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"];
+    if (!allowedTypes.includes(file.type)) {
+      toast({ title: "Invalid file type", description: "Please use PNG, JPG, GIF, WebP, or SVG.", variant: "destructive" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "File too large", description: "Maximum file size is 5MB.", variant: "destructive" });
+      return;
+    }
+    setLogoFile(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => setLogoPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
   };
 
   const addGrade = () => {
@@ -202,7 +269,7 @@ export default function AdminSchoolsPage() {
               <CardContent className="p-6">
                 <div className="flex items-start gap-3">
                   {s.logoUrl ? (
-                    <img src={s.logoUrl} alt={s.name} className="h-10 w-10 rounded-md object-cover" />
+                    <img src={s.logoUrl} alt={s.name} className="h-10 w-10 rounded-md object-cover flex-shrink-0" data-testid={`img-school-logo-${s.id}`} />
                   ) : (
                     <div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 flex-shrink-0">
                       <School className="h-5 w-5 text-primary" />
@@ -223,6 +290,9 @@ export default function AdminSchoolsPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => openLogoDialog(s)} data-testid={`button-logo-school-${s.id}`}>
+                        <ImagePlus className="mr-2 h-4 w-4" /> Change Logo
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => openSettings(s)} data-testid={`button-settings-school-${s.id}`}>
                         <Settings className="mr-2 h-4 w-4" /> Grade & Section Settings
                       </DropdownMenuItem>
@@ -257,6 +327,64 @@ export default function AdminSchoolsPage() {
         <DialogContent>
           <DialogHeader><DialogTitle>Edit School</DialogTitle></DialogHeader>
           {renderSchoolForm(true)}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!logoSchool} onOpenChange={(o) => { if (!o) { setLogoSchool(null); setLogoFile(null); setLogoPreview(null); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>School Logo - {logoSchool?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="flex flex-col items-center gap-4">
+              <div className="relative flex h-24 w-24 items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/30 overflow-visible">
+                {logoPreview ? (
+                  <img src={logoPreview} alt="Logo preview" className="h-full w-full rounded-md object-cover" data-testid="img-logo-preview" />
+                ) : (
+                  <School className="h-10 w-10 text-muted-foreground/40" />
+                )}
+              </div>
+              <input
+                type="file"
+                ref={fileInputRef}
+                accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                className="hidden"
+                onChange={handleFileSelect}
+                data-testid="input-logo-file"
+              />
+              <div className="flex flex-wrap gap-2 justify-center">
+                <Button
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="button-choose-logo"
+                >
+                  <Upload className="mr-2 h-4 w-4" /> Choose File
+                </Button>
+                {logoSchool?.logoUrl && (
+                  <Button
+                    variant="outline"
+                    onClick={() => { if (logoSchool) removeLogoMutation.mutate(logoSchool.id); }}
+                    disabled={removeLogoMutation.isPending}
+                    data-testid="button-remove-logo"
+                  >
+                    {removeLogoMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground text-center">PNG, JPG, GIF, WebP, or SVG. Max 5MB.</p>
+            </div>
+            <Button
+              onClick={() => { if (logoSchool && logoFile) uploadLogoMutation.mutate({ schoolId: logoSchool.id, file: logoFile }); }}
+              disabled={!logoFile || uploadLogoMutation.isPending}
+              className="w-full"
+              data-testid="button-upload-logo"
+            >
+              {uploadLogoMutation.isPending ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Uploading...</>
+              ) : "Upload Logo"}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 

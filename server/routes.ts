@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import multer from "multer";
 import { sendMeetingNotificationEmail } from "./email";
+import { objectStorageClient } from "./replit_integrations/object_storage/objectStorage";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -1510,6 +1511,113 @@ export async function registerRoutes(
     } catch (error) {
       log(`Error updating school: ${error}`, "error");
       res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/schools/:id/logo", isAuthenticated, upload.single("logo"), async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(403).json({ message: "No staff profile" });
+      const adminRoles = ["super_admin", "principal", "school_coordinator"];
+      if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Insufficient permissions" });
+
+      const id = parseInt(req.params.id);
+      if (profile.role !== "super_admin" && profile.schoolId !== id) {
+        return res.status(403).json({ message: "You can only manage logos for your own school" });
+      }
+      if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+      const allowedTypes = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"];
+      if (!allowedTypes.includes(req.file.mimetype)) {
+        return res.status(400).json({ message: "Invalid file type. Use PNG, JPG, GIF, WebP, or SVG." });
+      }
+
+      const publicPaths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "").split(",").map(p => p.trim()).filter(Boolean);
+      if (publicPaths.length === 0) {
+        return res.status(500).json({ message: "Object storage not configured" });
+      }
+
+      const basePath = publicPaths[0];
+      const safeExt = (req.file.originalname.split(".").pop() || "png").replace(/[^a-zA-Z0-9]/g, "").slice(0, 10);
+      const objectName = `school-logos/school-${id}-${Date.now()}.${safeExt}`;
+      const fullPath = `${basePath}/${objectName}`;
+
+      const parts = fullPath.startsWith("/") ? fullPath.slice(1).split("/") : fullPath.split("/");
+      const bucketName = parts[0];
+      const objPath = parts.slice(1).join("/");
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objPath);
+      await file.save(req.file.buffer, { contentType: req.file.mimetype });
+
+      const logoUrl = `/api/public/school-logos/${objectName.split("/").pop()}`;
+      const updated = await storage.updateSchool(id, { logoUrl });
+      if (!updated) return res.status(404).json({ message: "School not found" });
+
+      await storage.createAuditLog({ userId, action: "update_school_logo", entityType: "school", entityId: String(id), details: { logoUrl } });
+      res.json({ logoUrl, school: updated });
+    } catch (error) {
+      console.error("Error uploading school logo:", error);
+      res.status(500).json({ message: "Failed to upload logo" });
+    }
+  });
+
+  app.delete("/api/admin/schools/:id/logo", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const profile = await storage.getStaffProfile(userId);
+      if (!profile) return res.status(403).json({ message: "No staff profile" });
+      const adminRoles = ["super_admin", "principal", "school_coordinator"];
+      if (!adminRoles.includes(profile.role)) return res.status(403).json({ message: "Insufficient permissions" });
+
+      const id = parseInt(req.params.id);
+      if (profile.role !== "super_admin" && profile.schoolId !== id) {
+        return res.status(403).json({ message: "You can only manage logos for your own school" });
+      }
+      const updated = await storage.updateSchool(id, { logoUrl: null });
+      if (!updated) return res.status(404).json({ message: "School not found" });
+
+      await storage.createAuditLog({ userId, action: "remove_school_logo", entityType: "school", entityId: String(id), details: {} });
+      res.json({ school: updated });
+    } catch (error) {
+      console.error("Error removing school logo:", error);
+      res.status(500).json({ message: "Failed to remove logo" });
+    }
+  });
+
+  app.get("/api/public/school-logos/:filename", async (req: Request, res: Response) => {
+    try {
+      const filename = req.params.filename;
+      if (!filename || /[\/\\]|\.\./.test(filename) || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        return res.status(400).json({ message: "Invalid filename" });
+      }
+      const publicPaths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "").split(",").map(p => p.trim()).filter(Boolean);
+      if (publicPaths.length === 0) return res.status(404).json({ message: "Not found" });
+
+      const basePath = publicPaths[0];
+      const fullPath = `${basePath}/school-logos/${filename}`;
+
+      const parts = fullPath.startsWith("/") ? fullPath.slice(1).split("/") : fullPath.split("/");
+      const bucketName = parts[0];
+      const objPath = parts.slice(1).join("/");
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objPath);
+      const [exists] = await file.exists();
+      if (!exists) return res.status(404).json({ message: "Logo not found" });
+
+      const [metadata] = await file.getMetadata();
+      res.set({
+        "Content-Type": metadata.contentType || "image/png",
+        "Cache-Control": "public, max-age=86400",
+      });
+      file.createReadStream().pipe(res);
+    } catch (error) {
+      console.error("Error serving school logo:", error);
+      res.status(500).json({ message: "Failed to serve logo" });
     }
   });
 
