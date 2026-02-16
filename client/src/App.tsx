@@ -27,6 +27,7 @@ import AdminRolesPage from "@/pages/admin-roles";
 import DirectoratePage from "@/pages/directorate";
 import StudentHistoryPage from "@/pages/student-history";
 import ChangePasswordPage from "@/pages/change-password";
+import ProfilePage from "@/pages/profile";
 
 function AuthenticatedLayout() {
   const style = {
@@ -57,6 +58,7 @@ function AuthenticatedLayout() {
               <Route path="/directorate" component={DirectoratePage} />
               <Route path="/student-history" component={StudentHistoryPage} />
               <Route path="/change-password" component={ChangePasswordPage} />
+              <Route path="/profile" component={ProfilePage} />
               <Route path="/admin/staff" component={AdminStaffPage} />
               <Route path="/admin/students" component={AdminStudentsPage} />
               <Route path="/admin/schools" component={AdminSchoolsPage} />

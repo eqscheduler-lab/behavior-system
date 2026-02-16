@@ -129,6 +129,169 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/profile", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      const profile = await storage.getStaffProfile(userId);
+      const school = profile?.schoolId ? await storage.getSchool(profile.schoolId) : null;
+      res.json({
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        email: user.email,
+        profileImageUrl: user.profileImageUrl,
+        createdAt: user.createdAt,
+        staffId: profile?.staffId || null,
+        role: profile?.role || null,
+        department: profile?.department || null,
+        schoolId: profile?.schoolId || null,
+        schoolName: school?.name || null,
+        isActive: profile?.isActive ?? true,
+      });
+    } catch (error) {
+      log(`Error getting profile: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/profile", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      const { fullName, email, department } = req.body;
+      if (fullName !== undefined && typeof fullName !== "string") {
+        return res.status(400).json({ message: "Full name must be a string" });
+      }
+      if (email !== undefined && typeof email === "string" && email.length > 0 && !email.includes("@")) {
+        return res.status(400).json({ message: "Invalid email address" });
+      }
+      if (department !== undefined && typeof department !== "string") {
+        return res.status(400).json({ message: "Department must be a string" });
+      }
+      const userUpdates: Partial<{ fullName: string; email: string }> = {};
+      if (fullName !== undefined) userUpdates.fullName = fullName;
+      if (email !== undefined) userUpdates.email = email;
+      if (Object.keys(userUpdates).length > 0) {
+        await storage.updateUser(userId, userUpdates);
+      }
+      if (department !== undefined) {
+        const existingProfile = await storage.getStaffProfile(userId);
+        if (existingProfile) {
+          await storage.updateStaffProfile(existingProfile.id, { department });
+        }
+      }
+      await storage.createAuditLog({ userId, action: "update_profile", entityType: "user", entityId: userId, details: { fullName, email, department } });
+      const user = await storage.getUser(userId);
+      const profile = await storage.getStaffProfile(userId);
+      const school = profile?.schoolId ? await storage.getSchool(profile.schoolId) : null;
+      res.json({
+        id: user!.id,
+        username: user!.username,
+        fullName: user!.fullName,
+        email: user!.email,
+        profileImageUrl: user!.profileImageUrl,
+        createdAt: user!.createdAt,
+        staffId: profile?.staffId || null,
+        role: profile?.role || null,
+        department: profile?.department || null,
+        schoolId: profile?.schoolId || null,
+        schoolName: school?.name || null,
+        isActive: profile?.isActive ?? true,
+      });
+    } catch (error) {
+      log(`Error updating profile: ${error}`, "error");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/profile/picture", isAuthenticated, upload.single("picture"), async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      if (!req.file) return res.status(400).json({ message: "No file uploaded" });
+
+      const allowedTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+      if (!allowedTypes.includes(req.file.mimetype)) {
+        return res.status(400).json({ message: "Invalid file type. Use PNG, JPG, GIF, or WebP." });
+      }
+
+      const publicPaths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "").split(",").map(p => p.trim()).filter(Boolean);
+      if (publicPaths.length === 0) {
+        return res.status(500).json({ message: "Object storage not configured" });
+      }
+
+      const basePath = publicPaths[0];
+      const ext = req.file.originalname.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+      const filename = `profile-${userId.replace(/[^a-zA-Z0-9_-]/g, "_")}-${Date.now()}.${ext}`;
+      const fullPath = `${basePath}/profile-pictures/${filename}`;
+
+      const parts = fullPath.startsWith("/") ? fullPath.slice(1).split("/") : fullPath.split("/");
+      const bucketName = parts[0];
+      const objPath = parts.slice(1).join("/");
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objPath);
+      await file.save(req.file.buffer, { contentType: req.file.mimetype });
+
+      const profileImageUrl = `/api/public/profile-pictures/${filename}`;
+      await storage.updateUser(userId, { profileImageUrl });
+
+      await storage.createAuditLog({ userId, action: "upload_profile_picture", entityType: "user", entityId: userId, details: { filename } });
+      res.json({ profileImageUrl });
+    } catch (error) {
+      log(`Error uploading profile picture: ${error}`, "error");
+      res.status(500).json({ message: "Failed to upload profile picture" });
+    }
+  });
+
+  app.delete("/api/profile/picture", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+      await storage.updateUser(userId, { profileImageUrl: null });
+      await storage.createAuditLog({ userId, action: "remove_profile_picture", entityType: "user", entityId: userId, details: {} });
+      res.json({ success: true });
+    } catch (error) {
+      log(`Error removing profile picture: ${error}`, "error");
+      res.status(500).json({ message: "Failed to remove profile picture" });
+    }
+  });
+
+  app.get("/api/public/profile-pictures/:filename", async (req: Request, res: Response) => {
+    try {
+      const filename = req.params.filename;
+      if (!filename || /[\/\\]|\.\./.test(filename) || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        return res.status(400).json({ message: "Invalid filename" });
+      }
+      const publicPaths = (process.env.PUBLIC_OBJECT_SEARCH_PATHS || "").split(",").map(p => p.trim()).filter(Boolean);
+      if (publicPaths.length === 0) return res.status(404).json({ message: "Not found" });
+
+      const basePath = publicPaths[0];
+      const fullPath = `${basePath}/profile-pictures/${filename}`;
+      const parts = fullPath.startsWith("/") ? fullPath.slice(1).split("/") : fullPath.split("/");
+      const bucketName = parts[0];
+      const objPath = parts.slice(1).join("/");
+
+      const bucket = objectStorageClient.bucket(bucketName);
+      const file = bucket.file(objPath);
+      const [exists] = await file.exists();
+      if (!exists) return res.status(404).json({ message: "Image not found" });
+
+      const [metadata] = await file.getMetadata();
+      res.set({
+        "Content-Type": metadata.contentType || "image/png",
+        "Cache-Control": "public, max-age=86400",
+      });
+      file.createReadStream().pipe(res);
+    } catch (error) {
+      log(`Error serving profile picture: ${error}`, "error");
+      res.status(500).json({ message: "Failed to serve image" });
+    }
+  });
+
   app.get("/api/schools/current", isAuthenticated, async (req: Request, res: Response) => {
     try {
       const userId = getUserId(req);

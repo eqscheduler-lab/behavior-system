@@ -178,19 +178,32 @@ export function AppSidebar() {
 
       <SidebarFooter className="p-4">
         <Separator className="mb-3" />
-        <div className="flex items-center gap-3">
-          <Avatar className="h-8 w-8">
-            <AvatarImage src={user?.profileImageUrl || ""} />
-            <AvatarFallback className="text-xs">{initials}</AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col min-w-0 flex-1">
-            <span className="text-sm font-medium truncate" data-testid="text-user-name">
-              {user?.fullName}
-            </span>
-            <span className="text-xs text-muted-foreground truncate">
-              {roleLabels[role] || role}
-            </span>
+        <Link href="/profile" data-testid="link-nav-profile">
+          <div className={`flex items-center gap-3 rounded-md px-2 py-2 hover-elevate cursor-pointer ${location === "/profile" ? "bg-sidebar-accent" : ""}`}>
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={user?.profileImageUrl || ""} />
+              <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col min-w-0 flex-1">
+              <span className="text-sm font-medium truncate" data-testid="text-user-name">
+                {user?.fullName}
+              </span>
+              <span className="text-xs text-muted-foreground truncate">
+                {roleLabels[role] || role}
+              </span>
+            </div>
           </div>
+        </Link>
+        <div className="flex gap-1 mt-1">
+          <Link href="/change-password" data-testid="link-nav-change-password" className="flex-1">
+            <SidebarMenuButton
+              data-active={location === "/change-password"}
+              className={`w-full ${location === "/change-password" ? "bg-sidebar-accent" : ""}`}
+            >
+              <KeyRound className="h-4 w-4" />
+              <span>Change Password</span>
+            </SidebarMenuButton>
+          </Link>
           <Button
             size="icon"
             variant="ghost"
@@ -200,15 +213,6 @@ export function AppSidebar() {
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
-        <Link href="/change-password" data-testid="link-nav-change-password">
-          <SidebarMenuButton
-            data-active={location === "/change-password"}
-            className={`mt-2 w-full ${location === "/change-password" ? "bg-sidebar-accent" : ""}`}
-          >
-            <KeyRound className="h-4 w-4" />
-            <span>Change Password</span>
-          </SidebarMenuButton>
-        </Link>
       </SidebarFooter>
     </Sidebar>
   );
