@@ -2077,25 +2077,41 @@ export async function registerRoutes(
 
       const profile = await storage.getStaffProfile(userId);
       if (!profile) return res.status(404).json({ message: "Profile not found" });
-      if (profile.role !== "counselor") {
-        return res.status(403).json({ message: "Only counselors can take over cases" });
+
+      const allowedRoles = ["counselor", "vp_operations", "principal", "super_admin"];
+      if (!allowedRoles.includes(profile.role)) {
+        return res.status(403).json({ message: "You do not have permission to reassign cases" });
       }
 
       const caseId = parseInt(req.params.id);
       const c = await storage.getCase(caseId);
       if (!c) return res.status(404).json({ message: "Case not found" });
 
-      if (c.schoolId !== profile.schoolId) {
-        return res.status(403).json({ message: "Cannot take over cases from another school" });
+      if (profile.schoolId && c.schoolId !== profile.schoolId) {
+        return res.status(403).json({ message: "Cannot reassign cases from another school" });
       }
 
-      if (!["open", "counselor_review"].includes(c.status)) {
-        return res.status(400).json({ message: "Can only take over open or in-review cases" });
+      if (["closed"].includes(c.status)) {
+        return res.status(400).json({ message: "Cannot reassign closed cases" });
+      }
+
+      const { newCounselorId } = req.body;
+      const targetCounselorId = newCounselorId || (profile.role === "counselor" ? userId : null);
+      if (!targetCounselorId) {
+        return res.status(400).json({ message: "newCounselorId is required" });
+      }
+
+      const targetProfile = await storage.getStaffProfile(targetCounselorId);
+      if (!targetProfile || targetProfile.role !== "counselor") {
+        return res.status(400).json({ message: "Target must be a counselor" });
+      }
+      if (targetProfile.schoolId !== c.schoolId) {
+        return res.status(400).json({ message: "Target counselor must be from the same school" });
       }
 
       const updated = await storage.updateCase(caseId, {
-        assignedCounselorId: userId,
-        status: c.status === "open" ? "open" : "counselor_review",
+        assignedCounselorId: targetCounselorId,
+        status: c.status === "open" ? "counselor_review" : c.status,
       });
 
       await storage.createAuditLog({
@@ -2104,7 +2120,7 @@ export async function registerRoutes(
         action: "reassign_case",
         entityType: "case",
         entityId: String(caseId),
-        details: { previousCounselorId: c.assignedCounselorId, newCounselorId: userId },
+        details: { previousCounselorId: c.assignedCounselorId, newCounselorId: targetCounselorId, reassignedBy: userId },
       });
 
       res.json(updated);

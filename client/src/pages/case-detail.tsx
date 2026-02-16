@@ -52,6 +52,7 @@ import {
   ClipboardCheck,
   Send,
   Trash2,
+  RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
 import { format } from "date-fns";
@@ -114,6 +115,9 @@ export default function CaseDetail() {
   const [interventionOutcome, setInterventionOutcome] = useState("");
   const [interventionFollowUp, setInterventionFollowUp] = useState("");
   const [showInterventionForm, setShowInterventionForm] = useState(false);
+
+  const [showReassignDialog, setShowReassignDialog] = useState(false);
+  const [selectedCounselorId, setSelectedCounselorId] = useState("");
 
   const { data: profile } = useQuery<StaffProfile>({
     queryKey: ["/api/staff/me"],
@@ -300,6 +304,22 @@ export default function CaseDetail() {
     },
   });
 
+  const reassignMutation = useMutation({
+    mutationFn: async (newCounselorId: string) => {
+      await apiRequest("POST", `/api/cases/${caseId}/reassign`, { newCounselorId });
+    },
+    onSuccess: () => {
+      toast({ title: "Case reassigned successfully" });
+      setShowReassignDialog(false);
+      setSelectedCounselorId("");
+      queryClient.invalidateQueries({ queryKey: ["/api/cases", caseId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="p-6 max-w-4xl mx-auto space-y-6">
@@ -322,6 +342,8 @@ export default function CaseDetail() {
   const role = profile?.role || "teacher";
   const isCounselor = role === "counselor";
   const isManagement = ["principal", "vp_academic", "vp_operations", "super_admin"].includes(role);
+  const canReassign = ["counselor", "vp_operations", "principal", "super_admin"].includes(role) && c.status !== "closed";
+  const counselorsList = schoolStaff?.filter((s) => s.role === "counselor") || [];
 
   const hasMeetings = meetings.length > 0;
   const allMinutesRecorded = hasMeetings ? meetings.every((m) => m.minutes && m.minutes.trim().length > 0) : true;
@@ -964,31 +986,74 @@ export default function CaseDetail() {
             </CardContent>
           </Card>
 
-          {counselorName && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <MessageSquare className="h-4 w-4" /> Assigned Counselor
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <div>
-                  <span className="text-muted-foreground">Name: </span>
-                  <span className="font-medium text-foreground" data-testid="text-counselor-name">
-                    {counselorName}
-                  </span>
-                </div>
-                {counselorRole && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-4 pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <MessageSquare className="h-4 w-4" /> Assigned Counselor
+              </CardTitle>
+              {canReassign && (
+                <Dialog open={showReassignDialog} onOpenChange={setShowReassignDialog}>
+                  <DialogTrigger asChild>
+                    <Button size="sm" variant="outline" data-testid="button-reassign-case">
+                      <RefreshCw className="mr-1 h-3 w-3" /> Reassign
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Reassign Case to Counselor</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4 pt-2">
+                      <div>
+                        <label className="text-sm font-medium text-foreground">Select Counselor</label>
+                        <Select value={selectedCounselorId} onValueChange={setSelectedCounselorId}>
+                          <SelectTrigger className="mt-1" data-testid="select-reassign-counselor">
+                            <SelectValue placeholder="Choose a counselor..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {counselorsList.map((cs) => (
+                              <SelectItem key={cs.userId} value={cs.userId} data-testid={`option-counselor-${cs.userId}`}>
+                                {cs.fullName} ({cs.staffId})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <Button
+                        className="w-full"
+                        disabled={!selectedCounselorId || reassignMutation.isPending}
+                        onClick={() => reassignMutation.mutate(selectedCounselorId)}
+                        data-testid="button-confirm-reassign"
+                      >
+                        {reassignMutation.isPending ? "Reassigning..." : "Confirm Reassignment"}
+                      </Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {counselorName ? (
+                <>
                   <div>
-                    <span className="text-muted-foreground">Role: </span>
-                    <span className="font-medium text-foreground capitalize" data-testid="text-counselor-role">
-                      {counselorRole.replace(/_/g, " ")}
+                    <span className="text-muted-foreground">Name: </span>
+                    <span className="font-medium text-foreground" data-testid="text-counselor-name">
+                      {counselorName}
                     </span>
                   </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
+                  {counselorRole && (
+                    <div>
+                      <span className="text-muted-foreground">Role: </span>
+                      <span className="font-medium text-foreground capitalize" data-testid="text-counselor-role">
+                        {counselorRole.replace(/_/g, " ")}
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted-foreground italic" data-testid="text-no-counselor">No counselor assigned yet</p>
+              )}
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="pb-3">
