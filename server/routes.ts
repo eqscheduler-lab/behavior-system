@@ -2526,8 +2526,10 @@ export async function registerRoutes(
 
   app.post("/api/admin/send-reminders", isAuthenticated, async (req: Request, res: Response) => {
     try {
-      const user = req.user as any;
-      const profile = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, user.id));
+      const userId = getUserId(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const profile = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, userId));
       const userRole = profile[0]?.role;
 
       if (!["super_admin", "principal", "school_coordinator"].includes(userRole)) {
@@ -2536,13 +2538,17 @@ export async function registerRoutes(
 
       const result = await sendPendingReminders();
 
-      await storage.createAuditLog({
-        userId: user.id,
-        action: "trigger_reminders",
-        entityType: "system",
-        entityId: "reminders",
-        details: { sent: result.sent, errors: result.errors },
-      });
+      try {
+        await storage.createAuditLog({
+          userId,
+          action: "trigger_reminders",
+          entityType: "system",
+          entityId: "reminders",
+          details: { sent: result.sent, errors: result.errors },
+        });
+      } catch (auditErr) {
+        console.error("Failed to create audit log for reminders:", auditErr);
+      }
 
       res.json({
         message: `Reminder emails processed: ${result.sent} sent, ${result.errors} errors`,
@@ -2550,9 +2556,9 @@ export async function registerRoutes(
         errors: result.errors,
         details: result.details,
       });
-    } catch (error) {
-      console.error("Error sending reminders:", error);
-      res.status(500).json({ message: "Failed to send reminder emails" });
+    } catch (error: any) {
+      console.error("Error sending reminders:", error?.message || error);
+      res.status(500).json({ message: "Failed to send reminder emails: " + (error?.message || "Unknown error") });
     }
   });
 
