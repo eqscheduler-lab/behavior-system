@@ -1,9 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import {
   Shield,
   Clock,
@@ -13,6 +15,7 @@ import {
   TrendingUp,
   BarChart3,
   Users,
+  Bell,
 } from "lucide-react";
 import type { Case } from "@shared/schema";
 import {
@@ -59,6 +62,29 @@ const CHART_COLORS = [
 ];
 
 export function ManagementDashboard({ role }: { role: string }) {
+  const { toast } = useToast();
+  const canSendReminders = ["principal"].includes(role);
+
+  const reminderMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/send-reminders");
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Reminders Sent",
+        description: data.message,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send reminders",
+        variant: "destructive",
+      });
+    },
+  });
+
   const { data: cases, isLoading } = useQuery<Case[]>({
     queryKey: ["/api/cases"],
   });
@@ -100,6 +126,17 @@ export function ManagementDashboard({ role }: { role: string }) {
           </p>
         </div>
         <div className="flex gap-2">
+          {canSendReminders && (
+            <Button
+              variant="outline"
+              onClick={() => reminderMutation.mutate()}
+              disabled={reminderMutation.isPending}
+              data-testid="button-send-reminders"
+            >
+              <Bell className="mr-2 h-4 w-4" />
+              {reminderMutation.isPending ? "Sending..." : "Send Reminders"}
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link href="/analytics" data-testid="link-analytics">
               <BarChart3 className="mr-2 h-4 w-4" /> Analytics
