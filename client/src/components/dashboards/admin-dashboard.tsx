@@ -1,8 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import {
   Users,
   GraduationCap,
@@ -11,9 +13,32 @@ import {
   BarChart3,
   Shield,
   ArrowRight,
+  Bell,
 } from "lucide-react";
 
 export function AdminDashboard() {
+  const { toast } = useToast();
+
+  const reminderMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/send-reminders");
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: "Reminders Sent",
+        description: data.message,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send reminders",
+        variant: "destructive",
+      });
+    },
+  });
+
   const { data: stats } = useQuery<{
     totalStaff: number;
     totalStudents: number;
@@ -36,11 +61,22 @@ export function AdminDashboard() {
             System overview and management
           </p>
         </div>
-        <Button asChild>
-          <Link href="/admin/settings">
-            <Settings className="mr-2 h-4 w-4" /> Settings
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => reminderMutation.mutate()}
+            disabled={reminderMutation.isPending}
+            data-testid="button-send-reminders"
+          >
+            <Bell className="mr-2 h-4 w-4" />
+            {reminderMutation.isPending ? "Sending..." : "Send Reminders"}
+          </Button>
+          <Button asChild>
+            <Link href="/admin/settings">
+              <Settings className="mr-2 h-4 w-4" /> Settings
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

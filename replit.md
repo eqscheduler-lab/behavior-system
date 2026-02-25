@@ -47,6 +47,8 @@ Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Rev
 - Email notifications sent to reviewers when case is submitted for VP Operations review (via SendGrid)
 - Case reassignment: counselors, VP operations, principals, and super admins can reassign cases to any counselor at the same school
 - Auto data sync: queries refetch every 30 seconds and on window focus (staleTime: 15s)
+- Reminder emails: automated scheduler (every 6 hours) sends reminders to counselors (open/counselor_review cases) and VP Operations (pending_academic_approval cases)
+- Manual reminder trigger: POST /api/admin/send-reminders (super_admin, principal, school_coordinator only) with "Send Reminders" button on admin dashboard
 
 ## API Endpoints
 - POST /api/auth/login, POST /api/auth/logout, GET /api/auth/user, POST /api/auth/change-password
@@ -63,6 +65,7 @@ Open -> Counselor Review (with optional meeting scheduling) -> VP Operations Rev
 - GET/POST /api/admin/escalation-rules
 - GET /api/analytics, /api/cases/stats, /api/management/stats, /api/admin/stats
 - GET /api/cross-campus/per-school-analytics
+- POST /api/admin/send-reminders (manual trigger for pending action reminders)
 
 ## Seed Data / Demo Credentials
 - admin / Man@4546161 (super_admin at Greenfield)

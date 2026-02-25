@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 import multer from "multer";
 import { sendMeetingNotificationEmail, sendCaseCreatedEmail, sendCaseSubmittedForReviewEmail } from "./email";
+import { sendPendingReminders } from "./reminder";
 import { objectStorageClient } from "./replit_integrations/object_storage/objectStorage";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -2520,6 +2521,38 @@ export async function registerRoutes(
     } catch (error) {
       console.error("API error:", error);
       res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/send-reminders", isAuthenticated, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      const profile = await db.select().from(staffProfiles).where(eq(staffProfiles.userId, user.id));
+      const userRole = profile[0]?.role;
+
+      if (!["super_admin", "principal", "school_coordinator"].includes(userRole)) {
+        return res.status(403).json({ message: "Only admins can trigger reminder emails" });
+      }
+
+      const result = await sendPendingReminders();
+
+      await storage.createAuditLog({
+        userId: user.id,
+        action: "trigger_reminders",
+        entityType: "system",
+        entityId: "reminders",
+        details: { sent: result.sent, errors: result.errors },
+      });
+
+      res.json({
+        message: `Reminder emails processed: ${result.sent} sent, ${result.errors} errors`,
+        sent: result.sent,
+        errors: result.errors,
+        details: result.details,
+      });
+    } catch (error) {
+      console.error("Error sending reminders:", error);
+      res.status(500).json({ message: "Failed to send reminder emails" });
     }
   });
 

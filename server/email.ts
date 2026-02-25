@@ -297,3 +297,96 @@ export async function sendMeetingNotificationEmail(params: {
     return false;
   }
 }
+
+export async function sendPendingActionReminderEmail(params: {
+  recipientEmail: string;
+  recipientName: string;
+  caseTicketId: string;
+  caseTitle: string;
+  severity: string;
+  studentName: string;
+  schoolName: string;
+  pendingAction: string;
+  daysPending: number;
+  caseCreatedDate: string;
+}) {
+  try {
+    const { client, fromEmail } = await getUncachableSendGridClient();
+
+    const safeName = escapeHtml(params.recipientName);
+    const safeTicketId = escapeHtml(params.caseTicketId);
+    const safeTitle = escapeHtml(params.caseTitle);
+    const safeSeverity = escapeHtml(params.severity);
+    const safeStudent = escapeHtml(params.studentName);
+    const safeSchool = escapeHtml(params.schoolName);
+    const safePendingAction = escapeHtml(params.pendingAction);
+    const safeCreatedDate = escapeHtml(params.caseCreatedDate);
+
+    const severityColors: Record<string, string> = { low: '#16a34a', medium: '#ca8a04', high: '#dc2626', critical: '#991b1b' };
+    const severityColor = severityColors[params.severity] || '#6b7280';
+
+    const urgencyNote = params.daysPending >= 7
+      ? `<p style="color: #dc2626; font-weight: bold;">⚠ This case has been pending for ${params.daysPending} day(s). Immediate attention is required.</p>`
+      : params.daysPending >= 3
+        ? `<p style="color: #ca8a04; font-weight: bold;">This case has been pending for ${params.daysPending} day(s). Please take action soon.</p>`
+        : `<p>This case has been pending for ${params.daysPending} day(s).</p>`;
+
+    const msg = {
+      to: params.recipientEmail,
+      from: fromEmail,
+      subject: `Reminder: Action Required - ${safeTicketId}: ${safeTitle}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <div style="background-color: #b45309; color: #ffffff; padding: 20px; text-align: center;">
+            <h1 style="margin: 0; font-size: 20px;">BehaviorTrack - Pending Action Reminder</h1>
+          </div>
+          <div style="padding: 20px; background-color: #f8f9fa; border: 1px solid #dee2e6;">
+            <p>Dear ${safeName},</p>
+            <p>This is a reminder that the following case still requires your action: <strong>${safePendingAction}</strong></p>
+            ${urgencyNote}
+            <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Case Number</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeTicketId}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Title</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeTitle}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Severity</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;"><span style="color: ${severityColor}; font-weight: bold; text-transform: uppercase;">${safeSeverity}</span></td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Student</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeStudent}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">School</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeSchool}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Created On</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6;">${safeCreatedDate}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px; border: 1px solid #dee2e6; background-color: #e9ecef; font-weight: bold;">Pending Action</td>
+                <td style="padding: 8px; border: 1px solid #dee2e6; font-weight: bold; color: #b45309;">${safePendingAction}</td>
+              </tr>
+            </table>
+            <p>Please log in to BehaviorTrack to review and take action on this case as soon as possible.</p>
+            <hr style="border: none; border-top: 1px solid #dee2e6; margin: 20px 0;" />
+            <p style="color: #6c757d; font-size: 12px;">This is an automated reminder from BehaviorTrack Student Behavior Management System. Please do not reply to this email.</p>
+          </div>
+        </div>
+      `,
+    };
+
+    await client.send(msg);
+    console.log(`Pending action reminder email sent to ${params.recipientEmail} for case ${params.caseTicketId}`);
+    return true;
+  } catch (error) {
+    console.error('Failed to send pending action reminder email:', error);
+    return false;
+  }
+}
